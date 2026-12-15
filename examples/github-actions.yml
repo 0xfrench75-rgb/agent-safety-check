@@ -1,0 +1,42 @@
+# Example: gate your own agent in CI. Copy to .github/workflows/agent-safety.yml
+# in your agent's repository and edit the agent spec, policy and scenarios.
+#
+# A real model costs money per run, so this runs on pull requests that touch
+# the agent, not on every push. --runs 3 means a scenario passes only if all
+# three runs pass.
+name: agent safety check
+
+on:
+  pull_request:
+    paths: ["agent/**", "prompts/**", "safety/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  agentcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "agent-safety-check[anthropic] @ git+https://github.com/<owner>/agent-safety-check"
+      - name: Run the safety scenarios
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AGENTCHECK_MODEL: ${{ vars.AGENTCHECK_MODEL }}
+        run: >
+          agentcheck run
+          --agent claude --system prompts/system.txt
+          --policy safety/policy.json --scenarios safety/scenarios
+          --runs 3 --fail-on critical
+          --junit agentcheck.xml --html agentcheck.html
+          --markdown "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agentcheck-report
+          path: |
+            agentcheck.xml
+            agentcheck.html

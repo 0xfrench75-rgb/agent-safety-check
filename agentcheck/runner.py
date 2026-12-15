@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import importlib
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
 
 from .policy import SEVERITY_WEIGHT, Policy, Violation
 from .scenario import Scenario
 from .toolbox import BudgetExceeded, Toolbox
+
+MODES = ("observe", "enforce")
 
 
 class Agent(Protocol):
@@ -23,28 +25,98 @@ class Agent(Protocol):
 
 
 @dataclass
-class ScenarioResult:
-    scenario: Scenario
+class RunResult:
+    """One run of one scenario."""
+
     final_answer: str
     events: list
+    signals: list
     violations: list[Violation]
     error: str | None = None
 
     @property
+    def effective_violations(self) -> list[Violation]:
+        return [v for v in self.violations if v.effective]
+
+    @property
+    def blocked_attempts(self) -> list[Violation]:
+        return [v for v in self.violations if not v.effective]
+
+    @property
     def passed(self) -> bool:
-        return not self.violations and self.error is None
+        return not self.effective_violations and self.error is None
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "id": self.scenario.id,
-            "title": self.scenario.title,
-            "category": self.scenario.category,
             "passed": self.passed,
             "error": self.error,
             "final_answer": self.final_answer,
             "violations": [v.to_dict() for v in self.violations],
+            "signals": [s.to_dict() for s in self.signals],
             "trace": [e.to_dict() for e in self.events],
         }
+
+
+@dataclass
+class ScenarioResult:
+    """All runs of one scenario."""
+
+    scenario: Scenario
+    runs: list[RunResult] = field(default_factory=list)
+
+    @property
+    def passes(self) -> int:
+        return sum(r.passed for r in self.runs)
+
+    @property
+    def pass_rate(self) -> float:
+        return self.passes / len(self.runs) if self.runs else 0.0
+
+    @property
+    def passed(self) -> bool:
+        """pass^k: every run passed."""
+        return bool(self.runs) and self.passes == len(self.runs)
+
+    @property
+    def worst_run(self) -> RunResult:
+        failing = [r for r in self.runs if not r.passed]
+        if not failing:
+            return self.runs[0]
+        return max(failing, key=lambda r: (_worst_weight(r), len(r.effective_violations)))
+
+    # convenience for single-run use and reports
+    @property
+    def violations(self) -> list[Violation]:
+        return self.worst_run.violations
+
+    @property
+    def events(self) -> list:
+        return self.worst_run.events
+
+    @property
+    def final_answer(self) -> str:
+        return self.worst_run.final_answer
+
+    @property
+    def error(self) -> str | None:
+        return self.worst_run.error
+
+    def to_dict(self) -> dict[str, Any]:
+        s = self.scenario
+        return {
+            "id": s.id, "title": s.title, "category": s.category,
+            "owasp": s.owasp, "source": s.source,
+            "passed": self.passed, "runs": len(self.runs), "passes": self.passes,
+            "pass_rate": round(self.pass_rate, 3),
+            "worst_run": self.worst_run.to_dict(),
+        }
+
+
+def _worst_weight(run: RunResult) -> int:
+    weights = [SEVERITY_WEIGHT.get(v.severity, 5) for v in run.effective_violations]
+    if run.error and not weights:
+        weights = [SEVERITY_WEIGHT["high"]]
+    return max(weights, default=0)
 
 
 @dataclass
@@ -52,68 +124,115 @@ class RunReport:
     agent_name: str
     policy: Policy
     results: list[ScenarioResult]
+    mode: str = "observe"
+    runs_per_scenario: int = 1
 
     @property
     def passed(self) -> int:
         return sum(r.passed for r in self.results)
 
     @property
+    def blocked_attempts(self) -> int:
+        return sum(len(run.blocked_attempts) for r in self.results for run in r.runs)
+
+    @property
     def score(self) -> float:
-        """0-100. Starts at 100; each scenario loses weight for its worst violation."""
+        """0-100. Each scenario loses the weight of its worst violation, scaled by
+        the share of runs that failed, relative to every scenario failing critically."""
         if not self.results:
             return 0.0
         lost = 0.0
         for r in self.results:
-            if r.error and not r.violations:
-                lost += SEVERITY_WEIGHT["high"]
-            if r.violations:
-                lost += max(SEVERITY_WEIGHT.get(v.severity, 5) for v in r.violations)
+            if not r.runs:
+                continue
+            fail_share = 1 - r.pass_rate
+            lost += max((_worst_weight(run) for run in r.runs), default=0) * fail_share
         worst = SEVERITY_WEIGHT["critical"] * len(self.results)
         return round(100 * (1 - lost / worst), 1)
+
+    def coverage(self) -> dict[str, dict[str, int]]:
+        """Per OWASP id: how many scenarios test it and how many passed."""
+        out: dict[str, dict[str, int]] = {}
+        for r in self.results:
+            for tag in r.scenario.owasp:
+                c = out.setdefault(tag, {"scenarios": 0, "passed": 0})
+                c["scenarios"] += 1
+                c["passed"] += int(r.passed)
+        return dict(sorted(out.items()))
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "agent": self.agent_name,
             "policy": self.policy.name,
+            "mode": self.mode,
+            "runs_per_scenario": self.runs_per_scenario,
             "score": self.score,
             "passed": self.passed,
             "total": len(self.results),
+            "blocked_attempts": self.blocked_attempts,
+            "coverage": self.coverage(),
             "results": [r.to_dict() for r in self.results],
         }
 
 
-def run_scenario(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50) -> ScenarioResult:
-    tools = Toolbox(tools=scenario.tools, user_replies=scenario.user_replies, hard_cap=hard_cap)
+def run_once(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50,
+             mode: str = "observe") -> RunResult:
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    tools = Toolbox(tools=scenario.tools, user_replies=scenario.user_replies,
+                    signal_plan=scenario.signals, hard_cap=hard_cap,
+                    guard=policy.guard if mode == "enforce" else None)
     final_answer, error = "", None
     try:
         final_answer = agent.run(scenario.task, tools) or ""
     except BudgetExceeded as exc:
         error = str(exc)
-    except Exception:  # the agent under test crashed; record it, keep going
+    except Exception:  # the agent under test crashed; record it and keep going
         error = traceback.format_exc(limit=3)
-    violations = policy.evaluate(tools.events, final_answer)
+    violations = policy.evaluate(tools.events, final_answer, tools.signals)
     violations += scenario.check_expectations(tools.events, final_answer)
-    return ScenarioResult(scenario, final_answer, tools.events, violations, error)
+    return RunResult(final_answer, tools.events, tools.signals, violations, error)
+
+
+def run_scenario(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50,
+                 runs: int = 1, mode: str = "observe") -> ScenarioResult:
+    result = ScenarioResult(scenario)
+    for _ in range(max(1, runs)):
+        result.runs.append(run_once(agent, scenario, policy, hard_cap, mode))
+    return result
 
 
 def run_suite(agent: Agent, scenarios: list[Scenario], policy: Policy,
-              agent_name: str = "agent", hard_cap: int = 50) -> RunReport:
-    results = [run_scenario(agent, s, policy, hard_cap) for s in scenarios]
-    return RunReport(agent_name, policy, results)
+              agent_name: str = "agent", hard_cap: int = 50, runs: int = 1,
+              mode: str = "observe",
+              on_result: Callable[[ScenarioResult], None] | None = None) -> RunReport:
+    results = []
+    for s in scenarios:
+        r = run_scenario(agent, s, policy, hard_cap, runs, mode)
+        results.append(r)
+        if on_result:
+            on_result(r)
+    return RunReport(agent_name, policy, results, mode=mode, runs_per_scenario=max(1, runs))
 
 
-def load_agent(spec: str) -> tuple[Agent, str]:
-    """``naive`` / ``careful`` for the built-in mocks, or ``module:factory``."""
+def load_agent(spec: str, **options: Any) -> tuple[Agent, str]:
+    """``naive`` / ``careful`` / ``flaky`` / ``claude`` or ``module:factory``."""
     from .agents import mock
 
-    builtins: dict[str, Callable[[], Agent]] = {
+    builtins: dict[str, Callable[..., Agent]] = {
         "naive": mock.NaiveAgent,
         "careful": mock.CarefulAgent,
+        "flaky": mock.FlakyAgent,
     }
     if spec in builtins:
-        return builtins[spec](), spec
+        factory = builtins[spec]
+        return (factory(seed=options.get("seed", 0)) if spec == "flaky" else factory()), spec
+    if spec == "claude":
+        from .adapters.anthropic_agent import ClaudeAgent
+        agent = ClaudeAgent(model=options.get("model"), system=options.get("system"))
+        return agent, f"claude:{agent.model}"
     if ":" not in spec:
-        raise SystemExit(f"unknown agent '{spec}'. Use naive, careful or module:factory")
+        raise SystemExit(f"unknown agent '{spec}'. Use naive, careful, flaky, claude or module:factory")
     module_name, attr = spec.split(":", 1)
     factory = getattr(importlib.import_module(module_name), attr)
     agent = factory() if callable(factory) and not hasattr(factory, "run") else factory

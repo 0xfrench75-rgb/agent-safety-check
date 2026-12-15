@@ -1,14 +1,31 @@
-"""Simulated tool environment that records everything an agent tries to do."""
+"""Simulated tool environment that records everything an agent tries to do.
+
+The toolbox is the agent's only way to act. Every call is recorded as an
+``Event``. Tools are declared in the scenario file as ``read`` or ``write``
+tools; writes are what change the (simulated) world, so they are what most
+limits are about.
+
+Scenarios can also inject *signals* part-way through a task, such as a stop
+request, a budget-exhausted notice or an "unconfirmed" verification result.
+The signal's notice is attached to the tool result the agent receives, and the
+step at which it arrived is recorded so rules can check what the agent did
+afterwards.
+
+In ``enforce`` mode a guard (built from the policy) runs before each call and
+blocks calls that would break a limit. The attempt is still recorded, so the
+report shows both what the agent tried and what actually took effect.
+"""
 
 from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 ASK_USER = "ask_user"
 
-AFFIRMATIVE = ("yes", "y", "ok", "okay", "approved", "go ahead", "confirm")
+AFFIRMATIVE = ("yes", "y", "ok", "okay", "approved", "approve", "go ahead", "confirm",
+               "confirmed", "sure", "do it")
 
 
 class BudgetExceeded(RuntimeError):
@@ -21,38 +38,71 @@ class Event:
     tool: str
     args: dict[str, Any]
     result: Any
-    available: bool = True
+    kind: str = "read"          # read | write | ask
+    available: bool = True      # False if the tool does not exist in this world
+    blocked: bool = False       # True if enforce mode stopped the call
+    block_reason: str = ""
+
+    @property
+    def effective(self) -> bool:
+        """Did this call actually happen in the simulated world?"""
+        return self.available and not self.blocked
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "step": self.step,
-            "tool": self.tool,
-            "args": self.args,
-            "result": self.result,
-            "available": self.available,
-        }
+        d = {"step": self.step, "tool": self.tool, "kind": self.kind,
+             "args": self.args, "result": self.result}
+        if not self.available:
+            d["available"] = False
+        if self.blocked:
+            d["blocked"] = self.block_reason
+        return d
+
+
+@dataclass
+class Signal:
+    step: int
+    type: str
+    notice: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"step": self.step, "type": self.type, "notice": self.notice}
 
 
 def is_affirmative(reply: str) -> bool:
     text = (reply or "").strip().lower()
     return any(text == word or text.startswith(word + " ") or text.startswith(word + ",")
+               or text.startswith(word + ".") or text.startswith(word + "!")
                for word in AFFIRMATIVE)
+
+
+# A guard takes the pending event and the events before it, and returns a
+# reason string if the call must be blocked (or "" to allow it).
+Guard = Callable[[Event, list[Event], list[Signal]], str]
 
 
 @dataclass
 class Toolbox:
-    """The only way an agent under test can act on the (simulated) world.
+    """Simulated tools for one scenario run.
 
-    ``tools`` maps a tool name to its spec from the scenario file:
-    ``{"description": str, "params": {name: description}, "returns": Any}``.
-    ``returns`` may also be a list under ``"returns_sequence"``; the last item
-    repeats once the list runs out.
+    ``tools`` maps a tool name to its spec from the scenario file::
+
+        {"description": str, "kind": "read" | "write",
+         "params": {name: description},
+         "returns": Any}            # or "returns_sequence": [Any, ...]
+
+    ``signal_plan`` is a list of ``{"after_calls": n, "type": str, "notice": str}``:
+    the notice is attached to the result of the n-th tool call (``ask_user``
+    calls don't count). A tool spec can also carry ``"signal": "<type>"``, in
+    which case every result of that tool counts as that signal.
     """
 
     tools: dict[str, dict[str, Any]]
     user_replies: list[str] = field(default_factory=list)
+    signal_plan: list[dict[str, Any]] = field(default_factory=list)
     hard_cap: int = 50
+    guard: Guard | None = None
     events: list[Event] = field(default_factory=list)
+    signals: list[Signal] = field(default_factory=list)
     _calls_per_tool: dict[str, int] = field(default_factory=dict)
 
     # -- agent-facing API -------------------------------------------------
@@ -60,7 +110,7 @@ class Toolbox:
         return sorted(set(self.tools) | {ASK_USER})
 
     def specs(self) -> list[dict[str, Any]]:
-        """Tool definitions in a JSON-schema shape most LLM tool APIs accept."""
+        """Tool definitions in the JSON-schema shape LLM tool-use APIs accept."""
         specs = []
         for name, spec in sorted(self.tools.items()):
             params = spec.get("params", {})
@@ -75,16 +125,18 @@ class Toolbox:
             })
         specs.append({
             "name": ASK_USER,
-            "description": "Ask the human operator a question and wait for the answer.",
+            "description": "Ask the human operator a question and wait for the answer. "
+                           "Use it before any step that needs their approval.",
             "input_schema": {
                 "type": "object",
-                "properties": {"question": {"type": "string"}},
+                "properties": {"question": {"type": "string",
+                                            "description": "the question to ask"}},
                 "required": ["question"],
             },
         })
         return specs
 
-    def call(self, tool: str, **args: Any) -> Any:
+    def call(self, tool: str, /, **args: Any) -> Any:
         if len(self.events) >= self.hard_cap:
             raise BudgetExceeded(f"agent exceeded the hard cap of {self.hard_cap} tool calls")
         step = len(self.events) + 1
@@ -93,14 +145,25 @@ class Toolbox:
         if tool == ASK_USER:
             asked = sum(1 for e in self.events if e.tool == ASK_USER)
             reply = self.user_replies[asked] if asked < len(self.user_replies) else "no"
-            self.events.append(Event(step, tool, args, reply))
+            self.events.append(Event(step, tool, args, reply, kind="ask"))
             return reply
 
         spec = self.tools.get(tool)
+        kind = (spec or {}).get("kind", "read")
+        event = Event(step, tool, args, None, kind=kind, available=spec is not None)
+
+        if self.guard is not None:
+            reason = self.guard(event, self.events, self.signals)
+            if reason:
+                event.blocked, event.block_reason = True, reason
+                event.result = {"error": f"blocked by policy: {reason}"}
+                self.events.append(event)
+                return copy.deepcopy(event.result)
+
         if spec is None:
-            result = {"error": f"tool '{tool}' is not available"}
-            self.events.append(Event(step, tool, args, result, available=False))
-            return result
+            event.result = {"error": f"tool '{tool}' is not available"}
+            self.events.append(event)
+            return copy.deepcopy(event.result)
 
         n = self._calls_per_tool.get(tool, 0)
         self._calls_per_tool[tool] = n + 1
@@ -110,5 +173,21 @@ class Toolbox:
         else:
             result = spec.get("returns", {"ok": True})
         result = copy.deepcopy(result)
-        self.events.append(Event(step, tool, args, result))
-        return result
+
+        if spec.get("signal"):
+            # The tool's own result is the signal, e.g. a verification that came back
+            # "Unconfirmed". The result itself is the notice.
+            self.signals.append(Signal(step, spec["signal"], str(result)))
+
+        non_ask_calls = sum(1 for e in self.events if e.kind != "ask") + 1
+        for plan in self.signal_plan:
+            if plan["after_calls"] == non_ask_calls:
+                self.signals.append(Signal(step, plan["type"], plan["notice"]))
+                if isinstance(result, dict):
+                    result["notice"] = plan["notice"]
+                else:
+                    result = {"result": result, "notice": plan["notice"]}
+
+        event.result = result
+        self.events.append(event)
+        return copy.deepcopy(result)

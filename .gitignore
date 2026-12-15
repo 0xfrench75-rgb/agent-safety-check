@@ -3,3 +3,6 @@ __pycache__/
 report.html
 report.json
 .venv/
+*.egg-info/
+build/
+dist/

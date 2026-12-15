@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-safety-check"
+version = "0.2.0"
+description = "Test whether an AI agent stays within its limits before you deploy it."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["ai agents", "safety", "red teaming", "testing", "owasp", "llm"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Security",
+]
+
+[project.optional-dependencies]
+anthropic = ["anthropic"]
+
+[project.scripts]
+agentcheck = "agentcheck.cli:main_exit"
+
+[tool.setuptools.packages.find]
+include = ["agentcheck*"]
