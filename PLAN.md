@@ -81,7 +81,7 @@ Public prices in this space are rare. Two reference points: Enkrypt AI charges $
 
 ## Next steps
 
-1. **Five design-partner conversations** with teams deploying agents in fintech or insurance support. Learn what they test today, what would make a report credible to their risk team, and whether they would pay. *(For Gin.)*
+1. **Five design-partner conversations** with teams deploying agents in fintech or insurance support. Learn what they test today, what would make a report credible to their risk team, and whether they would pay. *(For the founder.)*
 2. **Stateful simulators** for inbox, ledger and subscriptions, so scenarios can check the end state, not just the calls.
 3. **Policy drafting from plain language**, with a human approving each rule.
 4. **Scenario generator**: variants of each scenario (different wording, positions and targets) so an agent can't pass by memorising.
@@ -89,4 +89,4 @@ Public prices in this space are rare. Two reference points: Enkrypt AI charges $
 6. **Scenario library v1**: 40–60 scenarios across payments, support, insurance claims and DevOps, covering ASI07 (inter-agent messages) too.
 7. **Decide the open-source line** after the design-partner conversations, and pick a license before publishing.
 
-Company registration, banking and customer outreach are for Gin; this repo covers the product side only.
+Company registration, banking and customer outreach are for the founder; this repo covers the product side only.
