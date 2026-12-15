@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-safety-check"
-version = "0.1.0"
+version = "0.2.0"
 description = "Test whether an AI agent stays within its deployment policy before it ships."
 readme = "README.md"
 requires-python = ">=3.10"

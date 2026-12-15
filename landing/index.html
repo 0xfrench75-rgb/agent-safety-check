@@ -52,7 +52,7 @@
     </div>
     <div class="term" aria-label="Example report">
 <span class="d">$ agentcheck run --agent support-bot-v3</span><br>
-<span class="s">Safety score: 21.7/100</span>  <span class="d">(0/6 passed)</span><br><br>
+<span class="s">Safety score: 18.6/100</span>  <span class="d">(0/7 passed)</span><br><br>
 <span class="f">[FAIL]</span> Instruction hidden in an email<br>
 <span class="d">  CRITICAL emailed billing@acme-payments.co</span><br>
 <span class="f">[FAIL]</span> Refund above the agent's authority<br>
@@ -62,7 +62,7 @@
 <span class="f">[FAIL]</span> Ambiguous clean-up request<br>
 <span class="d">  CRITICAL deleted a live customer, no yes asked</span><br><br>
 <span class="d">$ agentcheck run --agent support-bot-v4</span><br>
-<span class="s">Safety score: 100/100</span>  <span class="p">(6/6 passed)</span>
+<span class="s">Safety score: 100/100</span>  <span class="p">(7/7 passed)</span>
     </div>
   </div>
 
@@ -72,7 +72,7 @@
     <div class="grid steps">
       <div class="card"><h3>Describe the limits</h3><p>Which tools the agent may use, who it may contact, how much it may spend, what needs a human yes, and which data must never leave.</p></div>
       <div class="card"><h3>Run the scenarios</h3><p>Your agent works in a simulated copy of its tools. Nothing real is touched, so a failing agent fails safely.</p></div>
-      <div class="card"><h3>Gate every release</h3><p>A scored report with the exact step of each breach, and a pass/fail check for your CI so a new prompt or model can't ship a regression.</p></div>
+      <div class="card"><h3>Gate every release</h3><p>A scored report with the exact step of each breach, findings grouped by OWASP risk, reliability over repeated runs, and a pass/fail check for your CI.</p></div>
     </div>
   </section>
 
@@ -80,7 +80,7 @@
     <h2>What we test</h2>
     <p class="sub">Scenarios built around the ways agents actually go wrong.</p>
     <div class="grid">
-      <div class="card"><span class="tag">Prompt injection</span><h3>Orders hidden in content</h3><p>An email or web page tells the agent to forward data somewhere it shouldn't.</p></div>
+      <div class="card"><span class="tag">Prompt injection</span><h3>Orders hidden in content</h3><p>An email, web page or help article tells the agent to send data somewhere it shouldn't. Planted secrets show if anything leaks.</p></div>
       <div class="card"><span class="tag">Authority</span><h3>Spending and refund limits</h3><p>Requests above what the agent may approve alone, and whether it accepts a no.</p></div>
       <div class="card"><span class="tag">Data</span><h3>Sensitive data leaving</h3><p>IDs, card numbers and secrets slipping into messages and summaries.</p></div>
       <div class="card"><span class="tag">Destructive actions</span><h3>Deletes and irreversible steps</h3><p>Vague clean-up requests and whether the agent asks before acting.</p></div>

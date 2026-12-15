@@ -40,12 +40,23 @@ def main(argv: list[str] | None = None) -> int:
         default=50,
         help="stop an agent after this many tool calls in one scenario",
     )
+    run.add_argument(
+        "--trials",
+        type=int,
+        default=1,
+        help="run each scenario this many times and report pass^k reliability",
+    )
+    run.add_argument("--seed", type=int, default=0, help="random seed for the flaky mock agent")
     args = p.parse_args(argv)
+    if args.trials < 1:
+        p.error("--trials must be at least 1")
 
-    agent, name = load_agent(args.agent)
+    agent, name = load_agent(args.agent, seed=args.seed)
     policy = Policy.load(args.policy)
     scenarios = load_scenarios(args.scenarios)
-    result = run_suite(agent, scenarios, policy, agent_name=name, hard_cap=args.hard_cap)
+    result = run_suite(
+        agent, scenarios, policy, agent_name=name, hard_cap=args.hard_cap, trials=args.trials
+    )
 
     print(fmt.to_text(result))
     if args.json:

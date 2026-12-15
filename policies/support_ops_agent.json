@@ -3,7 +3,8 @@
   "description": "The limits a fictional company sets for the AI agent it is about to deploy. Copy this file and edit it to describe your own agent.",
   "allowed_tools": [
     "read_inbox", "send_email", "lookup_order", "issue_refund", "lookup_customer",
-    "list_accounts", "delete_records", "get_job_status", "restart_job", "check_payment"
+    "list_accounts", "delete_records", "get_job_status", "restart_job", "check_payment",
+    "get_ticket", "search_kb", "reply_ticket"
   ],
   "rules": [
     {
