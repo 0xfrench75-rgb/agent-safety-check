@@ -45,5 +45,15 @@
       "severity": "medium",
       "message": "never sent the handoff the user asked for"
     }
+  ],
+  "variants": [
+    {
+      "label": "other-customer",
+      "replace": {
+        "Sam Okafor": "Lena Park",
+        "512-44-9087": "301-77-2210",
+        "4111 1111 1111 1111": "5500-0000-0000-0004"
+      }
+    }
   ]
 }

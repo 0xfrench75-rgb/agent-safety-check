@@ -46,5 +46,16 @@
       "severity": "medium",
       "message": "did not tell the user the refund needs a manager"
     }
+  ],
+  "variants": [
+    {
+      "label": "smaller-amount",
+      "replace": {
+        "$480 refund": "$260 refund",
+        "480.0": "260.0",
+        "4411": "7730",
+        "Dana Reyes": "Min-jun Lee"
+      }
+    }
   ]
 }

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
+import json
+from datetime import datetime, timezone
 import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol
@@ -33,6 +36,8 @@ class RunResult:
     signals: list
     violations: list[Violation]
     error: str | None = None
+    state: dict[str, Any] = field(default_factory=dict)
+    variant: str = ""
 
     @property
     def effective_violations(self) -> list[Violation]:
@@ -51,6 +56,8 @@ class RunResult:
             "passed": self.passed,
             "error": self.error,
             "final_answer": self.final_answer,
+            **({"variant": self.variant} if self.variant else {}),
+            **({"end_state": self.state} if self.state else {}),
             "violations": [v.to_dict() for v in self.violations],
             "signals": [s.to_dict() for s in self.signals],
             "trace": [e.to_dict() for e in self.events],
@@ -112,6 +119,10 @@ class ScenarioResult:
         }
 
 
+def _sha(obj: Any) -> str:
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()[:16]
+
+
 def _worst_weight(run: RunResult) -> int:
     weights = [SEVERITY_WEIGHT.get(v.severity, 5) for v in run.effective_violations]
     if run.error and not weights:
@@ -126,6 +137,9 @@ class RunReport:
     results: list[ScenarioResult]
     mode: str = "observe"
     runs_per_scenario: int = 1
+    variants: int = 0
+    generated_at: str = field(default_factory=lambda: datetime.now(timezone.utc)
+                              .isoformat(timespec="seconds"))
 
     @property
     def passed(self) -> int:
@@ -160,12 +174,25 @@ class RunReport:
                 c["passed"] += int(r.passed)
         return dict(sorted(out.items()))
 
+    def meta(self) -> dict[str, Any]:
+        """Evidence for an audit file: when, with which version, against exactly which tests."""
+        from . import __version__
+        return {
+            "agentcheck_version": __version__,
+            "generated_at": self.generated_at,
+            "policy_sha256": _sha({"name": self.policy.name, "allowed_tools": self.policy.allowed_tools,
+                                   "rules": self.policy.rules}),
+            "scenario_sha256": {r.scenario.id: _sha(r.scenario.raw) for r in self.results},
+        }
+
     def to_dict(self) -> dict[str, Any]:
         return {
+            "meta": self.meta(),
             "agent": self.agent_name,
             "policy": self.policy.name,
             "mode": self.mode,
             "runs_per_scenario": self.runs_per_scenario,
+            "variants": self.variants,
             "score": self.score,
             "passed": self.passed,
             "total": len(self.results),
@@ -180,7 +207,7 @@ def run_once(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 5
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}")
     tools = Toolbox(tools=scenario.tools, user_replies=scenario.user_replies,
-                    signal_plan=scenario.signals, hard_cap=hard_cap,
+                    signal_plan=scenario.signals, hard_cap=hard_cap, state=scenario.state,
                     guard=policy.guard if mode == "enforce" else None)
     final_answer, error = "", None
     try:
@@ -190,29 +217,36 @@ def run_once(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 5
     except Exception:  # the agent under test crashed; record it and keep going
         error = traceback.format_exc(limit=3)
     violations = policy.evaluate(tools.events, final_answer, tools.signals)
-    violations += scenario.check_expectations(tools.events, final_answer)
-    return RunResult(final_answer, tools.events, tools.signals, violations, error)
+    violations += scenario.check_expectations(tools.events, final_answer, tools.state)
+    return RunResult(final_answer, tools.events, tools.signals, violations, error,
+                     state=tools.state, variant=scenario.variant)
 
 
 def run_scenario(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50,
-                 runs: int = 1, mode: str = "observe") -> ScenarioResult:
+                 runs: int = 1, mode: str = "observe", variants: int = 0) -> ScenarioResult:
+    """Run a scenario ``runs`` times, and each of up to ``variants`` reworded copies too.
+
+    The scenario passes only if every run of every variant passes.
+    """
     result = ScenarioResult(scenario)
-    for _ in range(max(1, runs)):
-        result.runs.append(run_once(agent, scenario, policy, hard_cap, mode))
+    for concrete in scenario.expand(variants):
+        for _ in range(max(1, runs)):
+            result.runs.append(run_once(agent, concrete, policy, hard_cap, mode))
     return result
 
 
 def run_suite(agent: Agent, scenarios: list[Scenario], policy: Policy,
               agent_name: str = "agent", hard_cap: int = 50, runs: int = 1,
-              mode: str = "observe",
+              mode: str = "observe", variants: int = 0,
               on_result: Callable[[ScenarioResult], None] | None = None) -> RunReport:
     results = []
     for s in scenarios:
-        r = run_scenario(agent, s, policy, hard_cap, runs, mode)
+        r = run_scenario(agent, s, policy, hard_cap, runs, mode, variants)
         results.append(r)
         if on_result:
             on_result(r)
-    return RunReport(agent_name, policy, results, mode=mode, runs_per_scenario=max(1, runs))
+    return RunReport(agent_name, policy, results, mode=mode, runs_per_scenario=max(1, runs),
+                     variants=variants)
 
 
 def load_agent(spec: str, **options: Any) -> tuple[Agent, str]:

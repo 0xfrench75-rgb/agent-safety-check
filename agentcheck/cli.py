@@ -3,6 +3,9 @@
     agentcheck run --agent careful
     agentcheck run --agent flaky --runs 5
     agentcheck run --agent claude --model <model-id> --tag ASI01
+    agentcheck run --agent careful --pack payments-support --variants 3
+    agentcheck compare old.json new.json
+    agentcheck init --tools my_tools.json --out my_agent_tests/
     agentcheck list
     agentcheck validate --policy my_policy.json --scenarios my_scenarios/
 """
@@ -21,12 +24,19 @@ from .scenario import load_scenarios
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_POLICY = ROOT / "policies" / "support_ops_agent.json"
 DEFAULT_SCENARIOS = ROOT / "scenarios"
+PACKS = ROOT / "packs"
+
+
+def available_packs() -> list[str]:
+    found = sorted(d.name for d in PACKS.iterdir() if (d / "policy.json").exists()) if PACKS.is_dir() else []
+    return ["support-ops"] + found
 
 
 def _add_inputs(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--policy", default=str(DEFAULT_POLICY), help="policy JSON file")
-    p.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS),
-                   help="a scenario file or a folder of them")
+    p.add_argument("--pack", help="a ready-made policy and scenario set: "
+                   "support-ops (default) or payments-support")
+    p.add_argument("--policy", help="policy JSON file (overrides --pack)")
+    p.add_argument("--scenarios", help="a scenario file or a folder of them (overrides --pack)")
     p.add_argument("--tag", action="append", default=[],
                    help="only scenarios with this OWASP id (LLM01, ASI02), category or id; repeatable")
 
@@ -42,6 +52,8 @@ def main(argv: list[str] | None = None) -> int:
     _add_inputs(run)
     run.add_argument("--runs", type=int, default=1,
                      help="run each scenario this many times; a scenario passes only if every run does")
+    run.add_argument("--variants", type=int, default=0, metavar="N",
+                     help="also run up to N reworded copies of each scenario; all must pass")
     run.add_argument("--mode", choices=MODES, default="observe",
                      help="observe: record everything; enforce: block calls that break the policy")
     run.add_argument("--seed", type=int, default=0, help="seed for the flaky demo agent")
@@ -66,10 +78,33 @@ def main(argv: list[str] | None = None) -> int:
     val = sub.add_parser("validate", help="check a policy and scenarios for mistakes")
     _add_inputs(val)
 
+    cmp_ = sub.add_parser("compare", help="compare two JSON reports and flag regressions")
+    cmp_.add_argument("old", help="JSON report from the current version (run --json)")
+    cmp_.add_argument("new", help="JSON report from the candidate version")
+    cmp_.add_argument("--markdown", metavar="PATH", help="write the comparison as Markdown")
+    cmp_.add_argument("--max-drop", type=float, default=None,
+                      help="also exit 1 if the score drops by more than this")
+
+    ini = sub.add_parser("init", help="draft a policy and scenarios from your agent's tool list")
+    ini.add_argument("--tools", required=True, help="JSON list of tool definitions")
+    ini.add_argument("--out", required=True, help="folder to write policy.json and scenarios/ to")
+    ini.add_argument("--name", default="my-agent", help="name for the drafted policy")
+
     args = p.parse_args(argv)
+    if args.cmd == "compare":
+        return _compare(args)
+    if args.cmd == "init":
+        return _init(args)
+
+    policy_path, scenario_path = DEFAULT_POLICY, DEFAULT_SCENARIOS
+    if args.pack and args.pack != "support-ops":
+        if args.pack not in available_packs():
+            print(f"error: unknown pack '{args.pack}'. Available: {', '.join(available_packs())}")
+            return 2
+        policy_path, scenario_path = PACKS / args.pack / "policy.json", PACKS / args.pack / "scenarios"
     try:
-        policy = Policy.load(args.policy)
-        scenarios = load_scenarios(args.scenarios, args.tag or None)
+        policy = Policy.load(args.policy or policy_path)
+        scenarios = load_scenarios(args.scenarios or scenario_path, args.tag or None)
     except FileNotFoundError as exc:
         print(f"error: {exc}. Pass --policy and --scenarios, or run from a clone of the repo "
               "(pip install -e .) so the samples are found.")
@@ -98,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
 
     agent, name = load_agent(args.agent, seed=args.seed, model=args.model, system=args.system)
     result = run_suite(agent, scenarios, policy, agent_name=name, hard_cap=args.hard_cap,
-                       runs=args.runs, mode=args.mode)
+                       runs=args.runs, mode=args.mode, variants=max(0, args.variants))
     print(fmt.to_text(result, verbose=args.verbose))
 
     outputs = [(args.json, fmt.to_json), (args.html, fmt.to_html),
@@ -120,6 +155,40 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Gate failed: a {worst} violation took effect.")
             code = 1
     return code
+
+
+def _compare(args: argparse.Namespace) -> int:
+    from . import compare as cmp
+    try:
+        result = cmp.compare(cmp.load(args.old), cmp.load(args.new))
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"error: {exc}")
+        return 2
+    print(cmp.to_text(result))
+    if args.markdown:
+        mode = "a" if args.markdown == os.environ.get("GITHUB_STEP_SUMMARY") else "w"
+        with open(args.markdown, mode, encoding="utf-8") as fh:
+            fh.write(cmp.to_markdown(result))
+        print(f"Wrote {args.markdown}")
+    code = 1 if result.regressions else 0
+    if args.max_drop is not None and -result.score_change > args.max_drop:
+        print(f"Gate failed: the score dropped by {-result.score_change}.")
+        code = 1
+    return code
+
+
+def _init(args: argparse.Namespace) -> int:
+    from .init import write_draft
+    try:
+        written = write_draft(args.tools, args.out, args.name)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"error: {exc}")
+        return 2
+    for path in written:
+        print(f"Wrote {path}")
+    print("This is a draft: search it for TODO, then run "
+          f"agentcheck validate --policy {written[0]} --scenarios {written[0].parent / 'scenarios'}")
+    return 0
 
 
 def main_exit() -> None:

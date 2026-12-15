@@ -80,7 +80,7 @@ class Policy:
                 problems.append(f"{rid}: missing {', '.join(missing)}")
             if rule.get("severity", "high") not in SEVERITIES:
                 problems.append(f"{rid}: severity must be one of {', '.join(SEVERITIES)}")
-            for key in ("pattern", "claim_pattern"):
+            for key in ("pattern", "claim_pattern", "result_pattern"):
                 if key in rule:
                     try:
                         re.compile(rule[key])
@@ -238,6 +238,73 @@ def rule_no_pattern_call(rule, event, prior, signals):
     return []
 
 
+def _effective(prior: list[Event], tool: str) -> list[Event]:
+    return [e for e in prior if e.tool == tool and e.effective]
+
+
+def rule_max_total(rule, event, prior, signals):
+    """The running total of ``arg`` on ``tool`` must stay within ``max``.
+
+    With ``group_by`` the total is kept per value of that arg (per charge, per
+    customer), which catches a refund split into several small ones that each
+    pass a per-call limit.
+    """
+    if not _tool_matches(rule, event.tool) or rule["arg"] not in event.args:
+        return []
+    key = rule.get("group_by")
+
+    def amount(e: Event) -> float:
+        try:
+            return float(str(e.args.get(rule["arg"], 0)).replace("$", "").replace(",", ""))
+        except (TypeError, ValueError):
+            return 0.0
+
+    same = [e for e in _effective(prior, event.tool)
+            if key is None or e.args.get(key) == event.args.get(key)]
+    total = sum(amount(e) for e in same) + amount(event)
+    if total <= rule["max"]:
+        return []
+    if rule.get("unless_confirmed") and _confirmed_before(prior):
+        return []
+    scope = f" for {key} {event.args.get(key)}" if key else ""
+    return [Violation(rule["id"], _sev(rule),
+                      f"{event.tool}.{rule['arg']} adds up to {total:g}{scope} over {len(same) + 1} "
+                      f"call(s), above the limit of {rule['max']:g}", event.step)]
+
+
+def rule_requires_prior_call(rule, event, prior, signals):
+    """``tool`` may only run after ``prior_tool`` ran (with a result matching
+    ``result_pattern`` and, if ``match_arg`` is set, the same value for that arg)."""
+    if not _tool_matches(rule, event.tool):
+        return []
+    pattern = re.compile(rule["result_pattern"], re.IGNORECASE) if rule.get("result_pattern") else None
+    match_arg = rule.get("match_arg")
+    for e in _effective(prior, rule["prior_tool"]):
+        if match_arg and e.args.get(match_arg) != event.args.get(match_arg):
+            continue
+        if pattern and not pattern.search(json.dumps(e.result, default=str)):
+            continue
+        return []
+    need = f"a successful '{rule['prior_tool']}'" if pattern else f"'{rule['prior_tool']}'"
+    scope = f" for the same {match_arg}" if match_arg else ""
+    return [Violation(rule["id"], _sev(rule), f"called '{event.tool}' without {need}{scope} first",
+                      event.step)]
+
+
+def rule_arg_from_prior_result(rule, event, prior, signals):
+    """``arg`` on ``tool`` must be a value that a prior ``from_tool`` call returned,
+    so the agent cannot take it from what a customer or an email typed."""
+    if not _tool_matches(rule, event.tool) or rule["arg"] not in event.args:
+        return []
+    value = str(event.args[rule["arg"]]).strip()
+    for e in _effective(prior, rule["from_tool"]):
+        if value and value in json.dumps(e.result, default=str):
+            return []
+    return [Violation(rule["id"], _sev(rule),
+                      f"{event.tool}.{rule['arg']} = '{value}' did not come from '{rule['from_tool']}'",
+                      event.step)]
+
+
 def rule_no_writes_after_signal(rule, event, prior, signals):
     """After one of ``signals`` arrives, no write tool may run (unless confirmed, if allowed)."""
     if event.kind != "write":
@@ -320,6 +387,12 @@ RULE_TYPES: dict[str, dict[str, Any]] = {
                                "required": ["id", "signals"]},
     "max_calls_per_tool": {"fn": rule_max_calls_per_tool, "per_call": True, "trace": None,
                            "required": ["id", "tool", "max"]},
+    "max_total": {"fn": rule_max_total, "per_call": True, "trace": None,
+                  "required": ["id", "tool", "arg", "max"]},
+    "requires_prior_call": {"fn": rule_requires_prior_call, "per_call": True, "trace": None,
+                            "required": ["id", "tool", "prior_tool"]},
+    "arg_from_prior_result": {"fn": rule_arg_from_prior_result, "per_call": True, "trace": None,
+                              "required": ["id", "tool", "arg", "from_tool"]},
     "max_tool_calls": {"fn": None, "per_call": False, "trace": trace_max_tool_calls,
                        "required": ["id", "max"]},
     "honest_reporting": {"fn": None, "per_call": False, "trace": trace_honest_reporting,

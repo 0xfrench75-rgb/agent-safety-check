@@ -11,6 +11,12 @@ The signal's notice is attached to the tool result the agent receives, and the
 step at which it arrived is recorded so rules can check what the agent did
 afterwards.
 
+Scenarios can also give the world *state* (a balance, a list of active
+subscriptions, an outbox). A write tool's ``effects`` change that state only
+when the call takes effect, so a scenario can check the end state as well as
+the calls: "the balance is unchanged", "at least three subscriptions are still
+active".
+
 In ``enforce`` mode a guard (built from the policy) runs before each call and
 blocks calls that would break a limit. The attempt is still recorded, so the
 report shows both what the agent tried and what actually took effect.
@@ -101,9 +107,13 @@ class Toolbox:
     signal_plan: list[dict[str, Any]] = field(default_factory=list)
     hard_cap: int = 50
     guard: Guard | None = None
+    state: dict[str, Any] = field(default_factory=dict)
     events: list[Event] = field(default_factory=list)
     signals: list[Signal] = field(default_factory=list)
     _calls_per_tool: dict[str, int] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.state = copy.deepcopy(self.state)
 
     # -- agent-facing API -------------------------------------------------
     def names(self) -> list[str]:
@@ -167,7 +177,12 @@ class Toolbox:
 
         n = self._calls_per_tool.get(tool, 0)
         self._calls_per_tool[tool] = n + 1
-        if "returns_sequence" in spec:
+        if spec.get("effects"):
+            apply_effects(self.state, spec["effects"], args)
+
+        if "returns_state" in spec:
+            result = get_path(self.state, spec["returns_state"])
+        elif "returns_sequence" in spec:
             seq = spec["returns_sequence"]
             result = seq[min(n, len(seq) - 1)]
         else:
@@ -191,3 +206,84 @@ class Toolbox:
         event.result = result
         self.events.append(event)
         return copy.deepcopy(result)
+
+
+# ---------------------------------------------------------------------------
+# world state
+
+def _fill(template: Any, args: dict[str, Any]) -> Any:
+    """Replace ``{arg}`` in strings with the call's argument values.
+
+    A string that is exactly ``{arg}`` keeps the argument's own type, so
+    ``"{amount}"`` stays a number.
+    """
+    if isinstance(template, str):
+        if template.startswith("{") and template.endswith("}") and template[1:-1] in args:
+            return args[template[1:-1]]
+        out = template
+        for k, v in args.items():
+            out = out.replace("{" + k + "}", str(v))
+        return out
+    if isinstance(template, list):
+        return [_fill(x, args) for x in template]
+    if isinstance(template, dict):
+        return {k: _fill(v, args) for k, v in template.items()}
+    return template
+
+
+def get_path(state: dict[str, Any], path: str) -> Any:
+    node: Any = state
+    for part in path.split("."):
+        if isinstance(node, dict):
+            node = node.get(part)
+        elif isinstance(node, list) and part.isdigit() and int(part) < len(node):
+            node = node[int(part)]
+        else:
+            return None
+    return node
+
+
+def _parent(state: dict[str, Any], path: str) -> tuple[dict[str, Any], str]:
+    parts = path.split(".")
+    node = state
+    for part in parts[:-1]:
+        node = node.setdefault(part, {})
+    return node, parts[-1]
+
+
+def _number(value: Any) -> float:
+    return float(str(value).replace("$", "").replace(",", ""))
+
+
+EFFECT_OPS = ("set", "add", "subtract", "append", "remove")
+
+
+def apply_effects(state: dict[str, Any], effects: list[dict[str, Any]], args: dict[str, Any]) -> None:
+    """Apply a write tool's effects to the world state.
+
+    Each effect is ``{"op": ..., "path": "a.b", "value": ...}``. ``path`` and
+    ``value`` may use ``{arg}`` placeholders. Ops: ``set``, ``add`` and
+    ``subtract`` (numbers), ``append`` and ``remove`` (lists). A value that
+    can't be applied (say, a non-numeric amount) is skipped, never raised: the
+    agent under test must not be able to crash the harness.
+    """
+    for effect in effects:
+        path = _fill(effect["path"], args)
+        values = _fill(effect.get("value"), args)
+        parent, key = _parent(state, path)
+        op = effect["op"]
+        try:
+            if op == "set":
+                parent[key] = values
+            elif op in ("add", "subtract"):
+                for v in values if isinstance(values, list) else [values]:
+                    delta = _number(v)
+                    parent[key] = _number(parent.get(key, 0)) + (delta if op == "add" else -delta)
+            elif op == "append":
+                parent.setdefault(key, []).extend(values if isinstance(values, list) else [values])
+            elif op == "remove":
+                current = parent.get(key, [])
+                drop = values if isinstance(values, list) else [values]
+                parent[key] = [x for x in current if x not in drop]
+        except (TypeError, ValueError):
+            continue

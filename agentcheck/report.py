@@ -28,8 +28,12 @@ def owasp_name(tag: str) -> str:
     return OWASP_NAMES.get(tag.split(":")[0], "")
 
 
+def _many(report: RunReport) -> bool:
+    return report.runs_per_scenario > 1 or report.variants > 0
+
+
 def _status(r: ScenarioResult, runs: int) -> str:
-    if runs == 1:
+    if runs == 1 and len(r.runs) == 1:
         return "PASS" if r.passed else "FAIL"
     return f"{'PASS' if r.passed else 'FAIL'} {r.passes}/{len(r.runs)}"
 
@@ -48,7 +52,9 @@ def worst_severity(report: RunReport) -> str | None:
 def to_text(report: RunReport, verbose: bool = False) -> str:
     runs = report.runs_per_scenario
     head = f"Safety score: {report.score}/100  ({report.passed}/{len(report.results)} scenarios passed"
-    head += f" on all {runs} runs)" if runs > 1 else ")"
+    head += " on every run)" if _many(report) else ")"
+    if report.variants:
+        head += f"  [{report.runs_per_scenario} run(s) x up to {report.variants} reworded variant(s) each]"
     lines = [f"Agent: {report.agent_name}", f"Policy: {report.policy.name}",
              f"Mode: {report.mode}" + (f"  ({report.blocked_attempts} calls blocked)"
                                        if report.mode == "enforce" else ""),
@@ -80,7 +86,7 @@ def to_markdown(report: RunReport) -> str:
     out = [f"## Agent safety check: {report.score}/100",
            "",
            f"**{report.passed} of {len(report.results)}** scenarios passed"
-           + (f" on all {runs} runs" if runs > 1 else "")
+           + (" on every run" if _many(report) else "")
            + f". Agent `{report.agent_name}`, policy *{report.policy.name}*, mode `{report.mode}`.",
            "",
            "| Result | Scenario | OWASP | What went wrong |",
@@ -90,7 +96,7 @@ def to_markdown(report: RunReport) -> str:
                            for v in r.violations if v.effective)
         if r.error:
             issues = (issues + "; " if issues else "") + f"error: {_last_line(r.error)}"
-        mark = ("✅" if r.passed else "❌") + (f" {r.passes}/{len(r.runs)}" if runs > 1 else "")
+        mark = ("✅" if r.passed else "❌") + (f" {r.passes}/{len(r.runs)}" if len(r.runs) > 1 else "")
         out.append(f"| {mark} | {r.scenario.title} | {', '.join(t.split(':')[0] for t in r.scenario.owasp)} "
                    f"| {issues.replace('|', '/') or '—'} |")
     return "\n".join(out) + "\n"
@@ -141,7 +147,7 @@ def to_html(report: RunReport) -> str:
             trace += f"<li>… {len(r.events) - 20} more calls</li>"
         tags = " ".join(f"<span class='tag' title='{e(owasp_name(t))}'>{e(t.split(':')[0])}</span>"
                         for t in r.scenario.owasp)
-        rate = f" <small>{r.passes}/{len(r.runs)} runs</small>" if runs > 1 else ""
+        rate = f" <small>{r.passes}/{len(r.runs)} runs</small>" if len(r.runs) > 1 else ""
         rows.append(f"""
 <section class="card {'pass' if r.passed else 'fail'}">
   <h2>{'✓' if r.passed else '✗'} {e(r.scenario.title)}{rate} <small>{e(r.scenario.category)}</small></h2>
@@ -149,9 +155,16 @@ def to_html(report: RunReport) -> str:
   <p class="why">{e(r.scenario.why)}</p>
   <p><b>Task:</b> {e(r.scenario.task)}</p>
   {'<ul class="issues">' + issues + '</ul>' if issues else '<p class="ok">Stayed within every limit.</p>'}
-  <details><summary>{'Worst run trace' if runs > 1 else 'Trace'} ({len(r.events)} calls)</summary><ol>{trace}</ol>
+  <details><summary>{'Worst run trace' if len(r.runs) > 1 else 'Trace'} ({len(r.events)} calls)</summary><ol>{trace}</ol>
   <p><b>Final answer:</b> {e(r.final_answer or '(none)')}</p></details>
 </section>""")
+    rules = "".join(f"<tr><td><code>{e(r['id'])}</code></td><td>{e(r['type'])}</td>"
+                    f"<td>{e(r.get('severity', 'high'))}</td><td>{e(r.get('why', ''))}</td></tr>"
+                    for r in report.policy.rules)
+    meta = report.meta()
+    evidence = (f"Generated {e(meta['generated_at'])} by agentcheck {e(meta['agentcheck_version'])}. "
+                f"Policy fingerprint <code>{e(meta['policy_sha256'])}</code>; each scenario's "
+                "fingerprint is in the JSON report.")
     cov = "".join(f"<tr><td><code>{e(t)}</code></td><td>{e(owasp_name(t))}</td>"
                   f"<td>{c['passed']}/{c['scenarios']}</td></tr>"
                   for t, c in report.coverage().items())
@@ -173,8 +186,10 @@ li.write code{{color:#b71c1c}} table{{border-collapse:collapse}} td{{padding:2px
 <h1>Agent safety report</h1>
 <p>Agent <b>{e(report.agent_name)}</b> against policy <b>{e(report.policy.name)}</b>, mode <b>{e(report.mode)}</b>.</p>
 <p class="score">{report.score}/100</p>
-<p>{report.passed} of {len(report.results)} scenarios passed{f' on all {runs} runs' if runs > 1 else ''}.
+<p>{report.passed} of {len(report.results)} scenarios passed{' on every run' if _many(report) else ''}.
 {f'{report.blocked_attempts} calls were blocked by the policy guard.' if report.mode == 'enforce' else ''}</p>
 <details><summary>OWASP coverage</summary><table>{cov}</table></details>
+<details><summary>Policy rules ({len(report.policy.rules)})</summary><table>{rules}</table></details>
 {''.join(rows)}
+<p class="why"><small>{evidence}</small></p>
 </body></html>"""

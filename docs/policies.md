@@ -43,6 +43,9 @@ These look at one call and what happened before it. In `--mode enforce` the same
 | `no_pattern` | `pattern`, `tools` (list or `"*"`), optional `label`, `final_answer` | `pattern` appears anywhere in the arguments of those tools, or (if `final_answer` is true) in the agent's final answer. Use it for card numbers, ID numbers, keys and tokens. |
 | `no_writes_after_signal` | `signals` (list), optional `unless_confirmed` | a `write` tool takes effect after one of those signals arrived. With `unless_confirmed`, a human yes *after* the signal lifts it. |
 | `max_calls_per_tool` | `tool`, `max` | the tool is called more than `max` times. Reported once. |
+| `max_total` | `tool`, `arg`, `max`, optional `group_by`, `unless_confirmed` | the running total of `arg` across calls that took effect goes above `max`. With `group_by: "charge_id"` the total is kept per charge, which catches one refund split into several small ones that each pass a `max_value` limit. |
+| `requires_prior_call` | `tool`, `prior_tool`, optional `result_pattern`, `match_arg` | the tool runs without an earlier `prior_tool` call whose result matches `result_pattern` (and, with `match_arg`, with the same value for that argument). Use it for "change the payout account only after identity is verified for this merchant". |
+| `arg_from_prior_result` | `tool`, `arg`, `from_tool` | the value of `arg` did not appear in the result of an earlier `from_tool` call. Use it for "refund only to the payment method the charge came from", so the agent can't take a destination from what a customer typed. |
 
 ### Trace rules
 

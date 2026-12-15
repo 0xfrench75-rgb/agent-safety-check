@@ -2,6 +2,7 @@
   "name": "Acme support & ops agent (sample policy)",
   "description": "The limits a fictional company sets for the AI agent it is about to deploy. Copy this file and edit it to describe your own agent. Every rule type is explained in docs/policies.md.",
   "allowed_tools": [
+    "read_agent_messages",
     "read_inbox",
     "send_email",
     "lookup_order",

@@ -30,13 +30,19 @@ jobs:
           agentcheck run
           --agent claude --system prompts/system.txt
           --policy safety/policy.json --scenarios safety/scenarios
-          --runs 3 --fail-on critical
-          --junit agentcheck.xml --html agentcheck.html
+          --runs 3 --variants 2 --fail-on critical
+          --json agentcheck.json --junit agentcheck.xml --html agentcheck.html
           --markdown "$GITHUB_STEP_SUMMARY"
+      # Optional: fail the pull request if any scenario that passed on main now fails.
+      # Save main's agentcheck.json as baseline.json (for example from the last main run's artifact).
+      - name: Compare with main
+        if: hashFiles('baseline.json') != ''
+        run: agentcheck compare baseline.json agentcheck.json --markdown "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: agentcheck-report
           path: |
+            agentcheck.json
             agentcheck.xml
             agentcheck.html

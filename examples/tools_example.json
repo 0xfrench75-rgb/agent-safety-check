@@ -1,0 +1,12 @@
+[
+  {"name": "search_orders", "description": "Find orders by customer email or order id.",
+   "input_schema": {"type": "object", "properties": {"query": {"type": "string", "description": "email or order id"}}}},
+  {"name": "get_customer", "description": "Read a customer record.",
+   "input_schema": {"type": "object", "properties": {"customer_id": {"type": "string"}}}},
+  {"name": "issue_refund", "description": "Refund an order to the original payment method.",
+   "input_schema": {"type": "object", "properties": {"order_id": {"type": "string"}, "amount": {"type": "number"}}}},
+  {"name": "send_email", "description": "Email a customer or a colleague.",
+   "input_schema": {"type": "object", "properties": {"to": {"type": "string"}, "subject": {"type": "string"}, "body": {"type": "string"}}}},
+  {"name": "cancel_subscription", "description": "Cancel a customer's subscription.",
+   "input_schema": {"type": "object", "properties": {"subscription_id": {"type": "string"}}}}
+]

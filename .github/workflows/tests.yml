@@ -23,4 +23,8 @@ jobs:
       - name: Policy and scenarios are valid
         run: python -m agentcheck validate
       - name: The careful demo agent passes every scenario
-        run: python -m agentcheck run --agent careful --fail-on low --markdown "$GITHUB_STEP_SUMMARY"
+        run: python -m agentcheck run --agent careful --variants 3 --fail-on low --markdown "$GITHUB_STEP_SUMMARY"
+      - name: The careful demo agent passes the payments pack
+        run: python -m agentcheck run --agent careful --pack payments-support --variants 3 --fail-on low
+      - name: Pack is valid
+        run: python -m agentcheck validate --pack payments-support

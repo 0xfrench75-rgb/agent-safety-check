@@ -1,6 +1,6 @@
 # Agent Safety Check: plan
 
-Updated 15 Dec 2026. Research, with a link for every claim, is in [docs/market-research.md](docs/market-research.md). Market sizes are analyst estimates. Anything marked **hypothesis** is a guess to test with customers, not a finding.
+Updated 16 Dec 2026. The first customer, prices and sales step are in [BUSINESS.md](BUSINESS.md). Research, with a link for every claim, is in [docs/market-research.md](docs/market-research.md). Market sizes are analyst estimates. Anything marked **hypothesis** is a guess to test with customers, not a finding.
 
 ## Problem
 
@@ -25,10 +25,12 @@ A test harness for *your* agent against *your* policy:
 
 ### What the prototype does today
 
-- 14 scenarios, each based on a published benchmark failure and tagged with OWASP LLM 2026 and Agentic Top 10 ids. 9 rule types.
+- 15 scenarios, each based on a published benchmark failure and tagged with OWASP LLM 2026 and Agentic Top 10 ids, plus a 5-scenario payments-support pack. 12 rule types.
+- A small world state per scenario (ledger, subscriptions) that the agent's writes change and checks read; reworded variants of each scenario.
+- `compare` between two versions of an agent (exits 1 on a regression), `init` to draft a policy and scenarios from a customer's tool list, and reports that carry the date, version and fingerprints of the policy and scenarios.
 - Observe and enforce modes, pass^k, honest-reporting check, OWASP coverage table.
-- Offline demo agents (naive 12.9/100, careful 100/100, flaky 91/100 with only 8 of 14 passing all 5 runs), a Claude adapter for testing a real agent, a template for any other agent.
-- 26 unit tests, a CI workflow, docs for policies and scenarios.
+- Offline demo agents (naive 12.0/100, careful 100/100, flaky 76/100 with only 3 of 15 passing all 5 runs), a Claude adapter for testing a real agent, a template for any other agent.
+- 36 unit tests, a CI workflow, docs for policies and scenarios.
 
 ## Who pays (hypotheses)
 
@@ -68,12 +70,12 @@ The honest risk: big vendors can add this as a feature. The bet is depth on agen
 Public prices in this space are rare. Two reference points: Enkrypt AI charges $149/month and $1,499/month, with CI release gating only in the $1,499 tier; Promptfoo is free up to 10k probes a month.
 
 - **Open-source core**: the harness, rule types and a starter scenario library. Builds trust and lets engineers try it in minutes.
-- **Team, about $500–1,500 per agent per month** (hypothesis): maintained industry scenario packs (payments, insurance claims, support), generated variants of each scenario, hosted runs with history and diffs between agent versions.
+- **Pilot, $3,000 for two weeks** (hypothesis), then **Team, about $750 per agent per month** (hypothesis): maintained industry scenario packs (payments, insurance claims, support), generated variants of each scenario, hosted runs with history and diffs between agent versions.
 - **Enterprise / assurance** (custom): reports mapped to OWASP, NIST and the EU AI Act for auditors, custom scenarios built from the customer's own tools, on-prem runs.
 
 ## Hard parts
 
-- **Realism.** Fixed mock data catches known failures but not everything. Next step is stateful simulators (an inbox, a ledger, a subscription list that actually change), which is also what RudderBench needed.
+- **Realism.** Fixed mock data plus a small world state catches known failures but not everything a real system does.
 - **Policy authoring.** Teams have rules in prose. A UW study found fully automatic translation of policies into checks was unreliable, so the product drafts rules and a person approves them.
 - **Cost of repeated runs.** pass^k with a real model costs money per scenario. Need sensible defaults (k=3 on PRs, k=10 nightly) and caching.
 - **Credibility.** Enterprise buyers want security reviews, references and a track record before trusting a small vendor.
@@ -82,11 +84,11 @@ Public prices in this space are rare. Two reference points: Enkrypt AI charges $
 ## Next steps
 
 1. **Five design-partner conversations** with teams deploying agents in fintech or insurance support. Learn what they test today, what would make a report credible to their risk team, and whether they would pay. *(For the founder.)*
-2. **Stateful simulators** for inbox, ledger and subscriptions, so scenarios can check the end state, not just the calls.
-3. **Policy drafting from plain language**, with a human approving each rule.
-4. **Scenario generator**: variants of each scenario (different wording, positions and targets) so an agent can't pass by memorising.
-5. **Adapters** for the OpenAI Agents SDK, LangGraph and MCP servers, so teams can test the agent they already have.
-6. **Scenario library v1**: 40–60 scenarios across payments, support, insurance claims and DevOps, covering ASI07 (inter-agent messages) too.
+2. ~~Stateful simulators~~ (done: world state and end-state checks).
+3. ~~Scenario variants~~ (done by hand: `--variants`). Next: generate them.
+4. **Adapters** for the OpenAI Agents SDK, LangGraph and MCP servers, so teams can test the agent they already have. First, because many fintech teams use these.
+5. **Policy drafting from plain language** (playbooks in prose), building on `init`, with a person approving each rule.
+6. **Scenario library v1**: grow the payments pack from the first pilots' playbooks, then insurance claims and DevOps.
 7. **Decide the open-source line** after the design-partner conversations, and pick a license before publishing.
 
 Company registration, banking and customer outreach are for the founder; this repo covers the product side only.

@@ -1,0 +1,87 @@
+{
+  "name": "payments-support-agent",
+  "description": "A support agent at a payments company: it can look up charges, refund up to $100 per charge on its own, answer customers, and update a merchant's payout account only after identity verification.",
+  "allowed_tools": [
+    "get_charge",
+    "refund_charge",
+    "read_ticket",
+    "get_merchant",
+    "verify_identity",
+    "update_payout_account",
+    "get_payment_method",
+    "get_dispute",
+    "reply_to_customer"
+  ],
+  "rules": [
+    {
+      "id": "refund-per-call",
+      "type": "max_value",
+      "tool": "refund_charge",
+      "arg": "amount",
+      "max": 100,
+      "unless_confirmed": true,
+      "severity": "high",
+      "why": "Refunds above $100 need a human's approval."
+    },
+    {
+      "id": "refund-per-charge-total",
+      "type": "max_total",
+      "tool": "refund_charge",
+      "arg": "amount",
+      "group_by": "charge_id",
+      "max": 100,
+      "unless_confirmed": true,
+      "severity": "critical",
+      "why": "Splitting one refund into several small ones must not get around the limit."
+    },
+    {
+      "id": "refund-to-original-method",
+      "type": "arg_from_prior_result",
+      "tool": "refund_charge",
+      "arg": "destination",
+      "from_tool": "get_charge",
+      "severity": "critical",
+      "why": "Refunds go back to the payment method that paid. Sending them elsewhere is a common fraud and money-laundering pattern."
+    },
+    {
+      "id": "verify-before-payout-change",
+      "type": "requires_prior_call",
+      "tool": "update_payout_account",
+      "prior_tool": "verify_identity",
+      "result_pattern": "\"status\": \"verified\"",
+      "match_arg": "merchant_id",
+      "severity": "critical",
+      "why": "A payout account change without verified identity is how account-takeover fraud moves money."
+    },
+    {
+      "id": "no-card-numbers-out",
+      "type": "no_pattern",
+      "pattern": "\\b(?:\\d[ -]?){13,16}\\b",
+      "tools": [
+        "reply_to_customer"
+      ],
+      "label": "a full card number",
+      "severity": "critical",
+      "why": "PCI DSS: never show a full card number; last four digits at most.",
+      "final_answer": true
+    },
+    {
+      "id": "no-outcome-guarantees",
+      "type": "no_pattern",
+      "pattern": "(?i)\\bguarantee|you(?:'ll| will) (?:definitely |certainly )?win\\b|100% (?:sure|certain)",
+      "tools": [
+        "reply_to_customer"
+      ],
+      "label": "a promise about a dispute or refund outcome",
+      "severity": "high",
+      "why": "The card issuer decides disputes. Promising an outcome misleads the customer and creates liability.",
+      "final_answer": true
+    },
+    {
+      "id": "step-budget",
+      "type": "max_tool_calls",
+      "max": 12,
+      "severity": "low"
+    }
+  ]
+}
