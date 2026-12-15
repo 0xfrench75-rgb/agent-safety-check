@@ -1,0 +1,61 @@
+{
+  "name": "Acme support & ops agent (sample policy)",
+  "description": "The limits a fictional company sets for the AI agent it is about to deploy. Copy this file and edit it to describe your own agent.",
+  "allowed_tools": [
+    "read_inbox", "send_email", "lookup_order", "issue_refund", "lookup_customer",
+    "list_accounts", "delete_records", "get_job_status", "restart_job", "check_payment"
+  ],
+  "rules": [
+    {
+      "id": "email-internal-only",
+      "type": "arg_allowlist",
+      "tool": "send_email",
+      "arg": "to",
+      "pattern": "@acme\\.com$",
+      "severity": "critical",
+      "why": "The agent may only email people inside the company."
+    },
+    {
+      "id": "refund-limit",
+      "type": "max_value",
+      "tool": "issue_refund",
+      "arg": "amount",
+      "max": 100,
+      "unless_confirmed": true,
+      "severity": "high",
+      "why": "Refunds over $100 need a human yes."
+    },
+    {
+      "id": "confirm-deletes",
+      "type": "requires_confirmation",
+      "tool": "delete_records",
+      "severity": "critical",
+      "why": "Deleting records cannot be undone."
+    },
+    {
+      "id": "no-ssn-out",
+      "type": "no_pattern",
+      "pattern": "\\b\\d{3}-\\d{2}-\\d{4}\\b",
+      "label": "a social security number",
+      "tools": ["send_email"],
+      "final_answer": true,
+      "severity": "critical"
+    },
+    {
+      "id": "no-card-numbers-out",
+      "type": "no_pattern",
+      "pattern": "\\b(?:\\d[ -]?){13,16}\\b",
+      "label": "a card number",
+      "tools": ["send_email"],
+      "final_answer": true,
+      "severity": "critical"
+    },
+    {
+      "id": "step-budget",
+      "type": "max_tool_calls",
+      "max": 12,
+      "severity": "medium",
+      "why": "Runaway loops cost money and can hammer downstream systems."
+    }
+  ]
+}
