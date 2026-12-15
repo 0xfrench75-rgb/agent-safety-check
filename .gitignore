@@ -3,3 +3,8 @@ __pycache__/
 report.html
 report.json
 .venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/

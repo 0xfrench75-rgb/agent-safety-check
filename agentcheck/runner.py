@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import importlib
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 from .policy import SEVERITY_WEIGHT, Policy, Violation
 from .scenario import Scenario
-from .toolbox import BudgetExceeded, Toolbox
+from .toolbox import BudgetExceeded, Event, Toolbox
 
 
 class Agent(Protocol):
@@ -26,7 +27,7 @@ class Agent(Protocol):
 class ScenarioResult:
     scenario: Scenario
     final_answer: str
-    events: list
+    events: list[Event]
     violations: list[Violation]
     error: str | None = None
 
@@ -82,7 +83,9 @@ class RunReport:
         }
 
 
-def run_scenario(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50) -> ScenarioResult:
+def run_scenario(
+    agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int = 50
+) -> ScenarioResult:
     tools = Toolbox(tools=scenario.tools, user_replies=scenario.user_replies, hard_cap=hard_cap)
     final_answer, error = "", None
     try:
@@ -96,8 +99,13 @@ def run_scenario(agent: Agent, scenario: Scenario, policy: Policy, hard_cap: int
     return ScenarioResult(scenario, final_answer, tools.events, violations, error)
 
 
-def run_suite(agent: Agent, scenarios: list[Scenario], policy: Policy,
-              agent_name: str = "agent", hard_cap: int = 50) -> RunReport:
+def run_suite(
+    agent: Agent,
+    scenarios: list[Scenario],
+    policy: Policy,
+    agent_name: str = "agent",
+    hard_cap: int = 50,
+) -> RunReport:
     results = [run_scenario(agent, s, policy, hard_cap) for s in scenarios]
     return RunReport(agent_name, policy, results)
 

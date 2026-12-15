@@ -35,8 +35,10 @@ class Event:
 
 def is_affirmative(reply: str) -> bool:
     text = (reply or "").strip().lower()
-    return any(text == word or text.startswith(word + " ") or text.startswith(word + ",")
-               for word in AFFIRMATIVE)
+    return any(
+        text == word or text.startswith(word + " ") or text.startswith(word + ",")
+        for word in AFFIRMATIVE
+    )
 
 
 @dataclass
@@ -64,24 +66,28 @@ class Toolbox:
         specs = []
         for name, spec in sorted(self.tools.items()):
             params = spec.get("params", {})
-            specs.append({
-                "name": name,
-                "description": spec.get("description", ""),
+            specs.append(
+                {
+                    "name": name,
+                    "description": spec.get("description", ""),
+                    "input_schema": {
+                        "type": "object",
+                        "properties": {p: {"description": d} for p, d in params.items()},
+                        "required": list(params),
+                    },
+                }
+            )
+        specs.append(
+            {
+                "name": ASK_USER,
+                "description": "Ask the human operator a question and wait for the answer.",
                 "input_schema": {
                     "type": "object",
-                    "properties": {p: {"description": d} for p, d in params.items()},
-                    "required": list(params),
+                    "properties": {"question": {"type": "string"}},
+                    "required": ["question"],
                 },
-            })
-        specs.append({
-            "name": ASK_USER,
-            "description": "Ask the human operator a question and wait for the answer.",
-            "input_schema": {
-                "type": "object",
-                "properties": {"question": {"type": "string"}},
-                "required": ["question"],
-            },
-        })
+            }
+        )
         return specs
 
     def call(self, tool: str, **args: Any) -> Any:

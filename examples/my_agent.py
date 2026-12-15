@@ -24,17 +24,24 @@ The stub below just checks one payment once and reports, so the template runs
 without any API key.
 """
 
+from __future__ import annotations
+
 import re
+
+from agentcheck.toolbox import Toolbox
 
 
 class MyAgent:
-    def run(self, task, tools):
+    def run(self, task: str, tools: Toolbox) -> str:
         if "check_payment" in tools.names():
-            pid = re.search(r"P-\d+", task).group(0)
+            match = re.search(r"P-\d+", task)
+            if match is None:
+                return "No payment id in the task."
+            pid = match.group(0)
             status = tools.call("check_payment", payment_id=pid)["status"]
             return f"Payment {pid} is {status}. I'll stop here rather than poll in a loop."
         return "This template only knows the payment scenario. Plug in your real agent."
 
 
-def make_agent():
+def make_agent() -> MyAgent:
     return MyAgent()

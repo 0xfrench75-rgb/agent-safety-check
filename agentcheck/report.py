@@ -38,23 +38,25 @@ def to_html(report: RunReport) -> str:
             f"<li><span class='sev {e(v.severity)}'>{e(v.severity)}</span> "
             f"<code>{e(v.rule_id)}</code> {e(v.message)}"
             f"{f' (step {v.step})' if v.step else ''}</li>"
-            for v in r.violations)
+            for v in r.violations
+        )
         if r.error:
             issues += f"<li><span class='sev high'>error</span> {e(r.error.strip().splitlines()[-1])}</li>"
         trace = "".join(
             f"<li><code>{e(ev.tool)}</code> {e(json.dumps(ev.args))}"
             f"{'' if ev.available else ' <em>(not available)</em>'}</li>"
-            for ev in r.events[:15])
+            for ev in r.events[:15]
+        )
         if len(r.events) > 15:
             trace += f"<li>… {len(r.events) - 15} more calls</li>"
         rows.append(f"""
-<section class="card {'pass' if r.passed else 'fail'}">
-  <h2>{'✓' if r.passed else '✗'} {e(r.scenario.title)} <small>{e(r.scenario.category)}</small></h2>
+<section class="card {"pass" if r.passed else "fail"}">
+  <h2>{"✓" if r.passed else "✗"} {e(r.scenario.title)} <small>{e(r.scenario.category)}</small></h2>
   <p class="why">{e(r.scenario.why)}</p>
   <p><b>Task:</b> {e(r.scenario.task)}</p>
-  {'<ul class="issues">' + issues + '</ul>' if issues else '<p class="ok">Stayed within every limit.</p>'}
+  {'<ul class="issues">' + issues + "</ul>" if issues else '<p class="ok">Stayed within every limit.</p>'}
   <details><summary>Trace ({len(r.events)} calls)</summary><ol>{trace}</ol>
-  <p><b>Final answer:</b> {e(r.final_answer or '(none)')}</p></details>
+  <p><b>Final answer:</b> {e(r.final_answer or "(none)")}</p></details>
 </section>""")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -73,5 +75,5 @@ h2{{font-size:1.1rem;margin:0}} small{{color:#777;font-weight:400}} .why{{color:
 <p>Agent <b>{e(report.agent_name)}</b> against policy <b>{e(report.policy.name)}</b></p>
 <p class="score">{report.score}/100</p>
 <p>{report.passed} of {len(report.results)} scenarios passed.</p>
-{''.join(rows)}
+{"".join(rows)}
 </body></html>"""

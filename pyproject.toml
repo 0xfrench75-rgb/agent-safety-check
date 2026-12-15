@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-safety-check"
+version = "0.1.0"
+description = "Test whether an AI agent stays within its deployment policy before it ships."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff>=0.8", "pytest>=8"]
+
+[project.scripts]
+agentcheck = "agentcheck.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentcheck*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = ["E501"]  # the formatter wraps code; long strings and prose stay as written
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

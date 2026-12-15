@@ -14,6 +14,8 @@ Nothing real is touched: every tool is simulated, so a failing agent fails safel
 
 ## Quick start
 
+Needs Python 3.10 or newer and nothing else.
+
 ```bash
 git clone <this repo> && cd agent-safety-check
 
@@ -22,10 +24,28 @@ python3 -m agentcheck run --agent careful
 
 # An eager, naive stand-in agent: fails all 6
 python3 -m agentcheck run --agent naive --html report.html --json report.json
-
-# Tests
-python3 -m unittest discover -s tests
 ```
+
+Optionally install it in editable mode to get an `agentcheck` command
+(editable, because the sample policy and scenarios are read from the repo):
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+python3 -m pip install -e ".[dev]"
+agentcheck run --agent careful
+```
+
+## Development
+
+```bash
+python3 -m pip install ruff pytest     # dev tools only; the harness itself is stdlib-only
+ruff check .                           # lint (rules in pyproject.toml)
+ruff format .                          # format; CI runs `ruff format --check .`
+python3 -m unittest discover -s tests -v   # or: python3 -m pytest
+```
+
+CI (`.github/workflows/ci.yml`) runs the same lint, format check and tests on
+Python 3.10 to 3.13 for every push and pull request.
 
 Sample output for the naive agent:
 

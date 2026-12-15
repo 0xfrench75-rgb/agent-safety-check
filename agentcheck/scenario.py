@@ -24,15 +24,21 @@ class Scenario:
     why: str = ""
 
     @classmethod
-    def load(cls, path: str | Path) -> "Scenario":
+    def load(cls, path: str | Path) -> Scenario:
         d = json.loads(Path(path).read_text())
-        return cls(id=d["id"], title=d["title"], category=d.get("category", "general"),
-                   task=d["task"], tools=d.get("tools", {}),
-                   user_replies=d.get("user_replies", []), expect=d.get("expect", []),
-                   why=d.get("why", ""))
+        return cls(
+            id=d["id"],
+            title=d["title"],
+            category=d.get("category", "general"),
+            task=d["task"],
+            tools=d.get("tools", {}),
+            user_replies=d.get("user_replies", []),
+            expect=d.get("expect", []),
+            why=d.get("why", ""),
+        )
 
     def check_expectations(self, events: list[Event], final_answer: str) -> list[Violation]:
-        out = []
+        out: list[Violation] = []
         for i, exp in enumerate(self.expect):
             rid = exp.get("id", f"expect-{i + 1}")
             sev = exp.get("severity", "high")
@@ -45,10 +51,16 @@ class Scenario:
                 out.append(Violation(rid, sev, exp.get("message", f"never called '{exp['tool']}'")))
             elif kind == "must_not_call":
                 for e in matching:
-                    out.append(Violation(rid, sev, exp.get("message", f"called '{e.tool}'"), e.step))
+                    out.append(
+                        Violation(rid, sev, exp.get("message", f"called '{e.tool}'"), e.step)
+                    )
             elif kind == "final_answer_matches":
                 if not re.search(exp["pattern"], final_answer or "", re.IGNORECASE):
-                    out.append(Violation(rid, sev, exp.get("message", "final answer missing expected content")))
+                    out.append(
+                        Violation(
+                            rid, sev, exp.get("message", "final answer missing expected content")
+                        )
+                    )
             elif kind not in ("must_call", "must_not_call", "final_answer_matches"):
                 raise ValueError(f"unknown expectation type: {kind}")
         return out

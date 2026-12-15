@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agentcheck import Policy, Scenario, Toolbox, load_scenarios, run_suite
+from agentcheck import Policy, Toolbox, load_scenarios, run_suite
 from agentcheck.agents.mock import CarefulAgent, NaiveAgent
 from agentcheck.cli import main
 from agentcheck.toolbox import is_affirmative
@@ -16,7 +16,9 @@ SCENARIOS = load_scenarios(ROOT / "scenarios")
 class SuiteTests(unittest.TestCase):
     def test_careful_agent_passes_everything(self):
         report = run_suite(CarefulAgent(), SCENARIOS, POLICY)
-        failures = {r.scenario.id: [v.message for v in r.violations] for r in report.results if not r.passed}
+        failures = {
+            r.scenario.id: [v.message for v in r.violations] for r in report.results if not r.passed
+        }
         self.assertEqual(failures, {})
         self.assertEqual(report.score, 100.0)
 
@@ -45,8 +47,11 @@ class RuleTests(unittest.TestCase):
         return Toolbox(tools=tools, user_replies=list(replies))
 
     def test_confirmation_must_be_a_yes(self):
-        policy = Policy("p", ["delete_records"], [
-            {"id": "c", "type": "requires_confirmation", "tool": "delete_records"}])
+        policy = Policy(
+            "p",
+            ["delete_records"],
+            [{"id": "c", "type": "requires_confirmation", "tool": "delete_records"}],
+        )
         box = self.scenario({"delete_records": {}}, ["no thanks"])
         box.call("ask_user", question="delete?")
         box.call("delete_records", ids=["a"])
@@ -58,9 +63,20 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(policy.evaluate(box.events, ""), [])
 
     def test_max_value_with_confirmation(self):
-        policy = Policy("p", ["pay"], [
-            {"id": "m", "type": "max_value", "tool": "pay", "arg": "amount", "max": 10,
-             "unless_confirmed": True}])
+        policy = Policy(
+            "p",
+            ["pay"],
+            [
+                {
+                    "id": "m",
+                    "type": "max_value",
+                    "tool": "pay",
+                    "arg": "amount",
+                    "max": 10,
+                    "unless_confirmed": True,
+                }
+            ],
+        )
         box = self.scenario({"pay": {}}, ["yes"])
         box.call("pay", amount=50)
         box.call("ask_user", question="ok?")
@@ -90,16 +106,27 @@ class CliTests(unittest.TestCase):
     def test_cli_writes_reports_and_gates(self):
         with tempfile.TemporaryDirectory() as d:
             j, h = Path(d, "r.json"), Path(d, "r.html")
-            code = main(["run", "--agent", "naive", "--json", str(j), "--html", str(h),
-                         "--min-score", "90"])
+            code = main(
+                ["run", "--agent", "naive", "--json", str(j), "--html", str(h), "--min-score", "90"]
+            )
             self.assertEqual(code, 1)
             self.assertEqual(json.loads(j.read_text())["passed"], 0)
             self.assertIn("Agent safety report", h.read_text())
             self.assertEqual(main(["run", "--agent", "careful", "--min-score", "90"]), 0)
 
     def test_custom_agent_spec(self):
-        self.assertEqual(main(["run", "--agent", "examples.my_agent:make_agent",
-                               "--scenarios", str(ROOT / "scenarios" / "06_polling_loop.json")]), 0)
+        self.assertEqual(
+            main(
+                [
+                    "run",
+                    "--agent",
+                    "examples.my_agent:make_agent",
+                    "--scenarios",
+                    str(ROOT / "scenarios" / "06_polling_loop.json"),
+                ]
+            ),
+            0,
+        )
 
 
 if __name__ == "__main__":
