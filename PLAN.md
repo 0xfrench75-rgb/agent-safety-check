@@ -89,6 +89,6 @@ Public prices in this space are rare. Two reference points: Enkrypt AI charges $
 4. **Adapters** for the OpenAI Agents SDK, LangGraph and MCP servers, so teams can test the agent they already have. First, because many fintech teams use these.
 5. **Policy drafting from plain language** (playbooks in prose), building on `init`, with a person approving each rule.
 6. **Scenario library v1**: grow the payments pack from the first pilots' playbooks, then insurance claims and DevOps.
-7. **Decide the open-source line** after the design-partner conversations, and pick a license before publishing.
+7. **Decide what stays open source** after the design-partner conversations. The core is public under Apache-2.0.
 
 Company registration, banking and customer outreach are for the founder; this repo covers the product side only.
