@@ -21,15 +21,13 @@ from .policy import SEVERITIES, Policy
 from .runner import MODES, load_agent, run_suite
 from .scenario import load_scenarios
 
-ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_POLICY = ROOT / "policies" / "support_ops_agent.json"
-DEFAULT_SCENARIOS = ROOT / "scenarios"
-PACKS = ROOT / "packs"
+from . import packs as _packs
+
+DEFAULT_POLICY, DEFAULT_SCENARIOS = _packs.paths()
 
 
 def available_packs() -> list[str]:
-    found = sorted(d.name for d in PACKS.iterdir() if (d / "policy.json").exists()) if PACKS.is_dir() else []
-    return ["support-ops"] + found
+    return _packs.available()
 
 
 def _add_inputs(p: argparse.ArgumentParser) -> None:
@@ -96,18 +94,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "init":
         return _init(args)
 
-    policy_path, scenario_path = DEFAULT_POLICY, DEFAULT_SCENARIOS
-    if args.pack and args.pack != "support-ops":
-        if args.pack not in available_packs():
-            print(f"error: unknown pack '{args.pack}'. Available: {', '.join(available_packs())}")
-            return 2
-        policy_path, scenario_path = PACKS / args.pack / "policy.json", PACKS / args.pack / "scenarios"
+    try:
+        policy_path, scenario_path = _packs.paths(args.pack or _packs.DEFAULT_PACK)
+    except ValueError as exc:
+        print(f"error: {exc}")
+        return 2
     try:
         policy = Policy.load(args.policy or policy_path)
         scenarios = load_scenarios(args.scenarios or scenario_path, args.tag or None)
     except FileNotFoundError as exc:
-        print(f"error: {exc}. Pass --policy and --scenarios, or run from a clone of the repo "
-              "(pip install -e .) so the samples are found.")
+        print(f"error: {exc}. Check the --policy and --scenarios paths.")
         return 2
     except (ValueError, OSError) as exc:
         print(f"error: {exc}")

@@ -155,9 +155,8 @@ python -m unittest discover -s tests            # the harness's own tests
 agentcheck/        the harness: toolbox, policy rules, scenarios, runner, reports, CLI
 agentcheck/agents  scripted demo agents (naive, careful, flaky)
 agentcheck/adapters  Claude adapter (Anthropic Python SDK)
-policies/          sample policy for a fictional support and ops agent
-scenarios/         15 sample scenarios
-packs/             extra policy and scenario sets (payments-support)
+agentcheck/packs   ready-made sets, each a policy.json and scenarios/:
+                   support-ops (default, a fictional support and ops agent) and payments-support
 docs/              policy rules, scenario format, market research
 examples/          template for your own agent, example CI workflow
 landing/           one-page site for the idea

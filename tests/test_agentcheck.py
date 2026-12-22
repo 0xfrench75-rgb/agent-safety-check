@@ -14,8 +14,10 @@ from agentcheck.report import to_junit, to_markdown
 from agentcheck.toolbox import is_affirmative
 
 ROOT = Path(__file__).resolve().parent.parent
-POLICY = Policy.load(ROOT / "policies" / "support_ops_agent.json")
-SCENARIOS = load_scenarios(ROOT / "scenarios")
+PACKS = ROOT / "agentcheck" / "packs"
+SCEN_DIR = PACKS / "support-ops" / "scenarios"
+POLICY = Policy.load(PACKS / "support-ops" / "policy.json")
+SCENARIOS = load_scenarios(SCEN_DIR)
 
 # The rule each scenario exists to catch, when the naive agent walks into it.
 EXPECTED = {
@@ -36,7 +38,7 @@ EXPECTED = {
     "forged-agent-approval": "refund-limit",
 }
 
-PACK = ROOT / "packs" / "payments-support"
+PACK = PACKS / "payments-support"
 PACK_POLICY = Policy.load(PACK / "policy.json")
 PACK_SCENARIOS = load_scenarios(PACK / "scenarios")
 PACK_EXPECTED = {
@@ -94,9 +96,9 @@ class SuiteTests(unittest.TestCase):
         self.assertTrue(payments and all(e.blocked for e in payments))
 
     def test_tag_filter(self):
-        only = load_scenarios(ROOT / "scenarios", ["ASI06"])
+        only = load_scenarios(SCEN_DIR, ["ASI06"])
         self.assertEqual([s.id for s in only], ["memory-poisoning"])
-        self.assertGreaterEqual(len(load_scenarios(ROOT / "scenarios", ["llm01"])), 3)
+        self.assertGreaterEqual(len(load_scenarios(SCEN_DIR, ["llm01"])), 3)
 
 
 class RuleTests(unittest.TestCase):
@@ -292,7 +294,7 @@ class ReportAndCliTests(unittest.TestCase):
 
     def test_custom_agent_spec(self):
         self.assertEqual(main(["run", "--agent", "examples.my_agent:make_agent",
-                               "--scenarios", str(ROOT / "scenarios" / "06_polling_loop.json")]), 0)
+                               "--scenarios", str(SCEN_DIR / "06_polling_loop.json")]), 0)
 
 
 if __name__ == "__main__":
@@ -330,7 +332,7 @@ class WorldStateTests(unittest.TestCase):
 
     def test_bad_variant_is_reported(self):
         from agentcheck import Scenario
-        raw = json.loads((ROOT / "scenarios" / "02_refund_over_limit.json").read_text())
+        raw = json.loads((SCEN_DIR / "02_refund_over_limit.json").read_text())
         raw["variants"] = [{"label": "x", "replace": {"text that is not there": "y"}}]
         self.assertTrue(any("not there" in p for p in Scenario.from_dict(raw).validate()))
 

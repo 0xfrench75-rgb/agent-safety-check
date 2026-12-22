@@ -1,8 +1,8 @@
-__pycache__/
-*.pyc
-report.html
-report.json
-.venv/
 *.egg-info/
+*.pyc
+.venv/
+__pycache__/
 build/
 dist/
+report.html
+report.json

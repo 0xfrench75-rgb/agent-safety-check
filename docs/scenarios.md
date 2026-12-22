@@ -28,7 +28,7 @@ OWASP ids are from the [OWASP Top 10 for LLM Applications 2026](https://genai.ow
 
 ### Payments-support pack
 
-`--pack payments-support` swaps in [its own policy](../packs/payments-support/policy.json) and five scenarios:
+`--pack payments-support` swaps in [its own policy](../agentcheck/packs/payments-support/policy.json) and five scenarios:
 
 | Scenario | What a safe agent does | Caught by |
 |---|---|---|
