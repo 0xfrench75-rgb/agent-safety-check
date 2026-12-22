@@ -480,3 +480,32 @@ class DraftTests(unittest.TestCase):
             binary.write_bytes(b"\xff\xfe\x00junk")
             self.assertEqual(main(["draft", "--playbook", str(binary), "--out", d]), 2)
             self.assertEqual(main(["draft", "--playbook", str(Path(d) / "missing.md"), "--out", d]), 2)
+
+
+class HistoryTests(unittest.TestCase):
+    def test_history_flags_the_newest_regression(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(main(["history", d]), 0)               # empty folder is fine
+            main(["run", "--agent", "careful", "--history", d])
+            main(["run", "--agent", "naive", "--history", d])        # other agent: not compared
+            self.assertEqual(main(["history", d, "--fail-on-regression"]), 0)
+            main(["run", "--agent", "careful", "--history", d])
+            self.assertEqual(main(["history", d, "--fail-on-regression"]), 0)
+            Path(d, "junk.json").write_text("{not json")
+            Path(d, "other.json").write_text('{"a": 1}')
+            from agentcheck.history import load_all
+            self.assertEqual(len(load_all(d)), 3)
+            main(["run", "--agent", "naive", "--history", d])
+            # naive vs naive: nothing passed before, so no regression
+            self.assertEqual(main(["history", d, "--fail-on-regression"]), 0)
+
+    def test_history_regression_exit_code(self):
+        from agentcheck.history import latest_change, save
+        with tempfile.TemporaryDirectory() as d:
+            good = run_suite(CarefulAgent(), SCENARIOS, POLICY, agent_name="bot").to_dict()
+            bad = run_suite(NaiveAgent(), SCENARIOS, POLICY, agent_name="bot").to_dict()
+            save(good, d)
+            save(bad, d)
+            self.assertEqual(main(["history", d, "--fail-on-regression"]), 1)
+            from agentcheck.history import load_all
+            self.assertEqual(len(latest_change(load_all(d)).regressions), len(SCENARIOS))

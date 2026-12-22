@@ -66,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
                      help="exit 1 if the score is below this")
     run.add_argument("--fail-on", choices=SEVERITIES, default=None,
                      help="exit 1 if any violation at this severity or worse took effect")
+    run.add_argument("--history", metavar="DIR",
+                     help="also save the JSON report in this folder (see: agentcheck history DIR)")
     run.add_argument("--hard-cap", type=int, default=50,
                      help="stop an agent after this many tool calls in one run")
     run.add_argument("-v", "--verbose", action="store_true", help="list violations for passing scenarios too")
@@ -88,6 +90,12 @@ def main(argv: list[str] | None = None) -> int:
     ini.add_argument("--out", required=True, help="folder to write policy.json and scenarios/ to")
     ini.add_argument("--name", default="my-agent", help="name for the drafted policy")
 
+    hi = sub.add_parser("history", help="list saved runs and compare the newest with the one before")
+    hi.add_argument("folder", help="folder passed to run --history")
+    hi.add_argument("--agent", help="only runs of this agent name")
+    hi.add_argument("--fail-on-regression", action="store_true",
+                    help="exit 1 if the newest run fails a scenario the previous one passed")
+
     dr = sub.add_parser("draft", help="draft policy rules from a playbook written in plain language")
     dr.add_argument("--playbook", required=True, help="a text or Markdown file of the agent's rules")
     dr.add_argument("--tools", help="JSON list of the agent's tool definitions, to name the right tools")
@@ -97,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     if args.cmd == "draft":
         return _draft(args)
+    if args.cmd == "history":
+        return _history(args)
     if args.cmd == "compare":
         return _compare(args)
     if args.cmd == "init":
@@ -149,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
                 fh.write(render(result))
             print(f"Wrote {path}")
 
+    if args.history:
+        from .history import save
+        print(f"Saved {save(result.to_dict(), args.history)}")
+
     code = 0
     if args.min_score is not None and result.score < args.min_score:
         print(f"Gate failed: score {result.score} is below {args.min_score}.")
@@ -179,6 +193,24 @@ def _compare(args: argparse.Namespace) -> int:
         print(f"Gate failed: the score dropped by {-result.score_change}.")
         code = 1
     return code
+
+
+def _history(args: argparse.Namespace) -> int:
+    from . import compare as cmp
+    from .history import latest_change, load_all, to_text
+    if not Path(args.folder).is_dir():
+        print(f"error: {args.folder} is not a folder")
+        return 2
+    runs = load_all(args.folder)
+    if args.agent:
+        runs = [r for r in runs if r[1].get("agent") == args.agent]
+    print(to_text(runs))
+    change = latest_change(runs)
+    if change is None:
+        return 0
+    print("\nNewest run against the one before it:")
+    print(cmp.to_text(change))
+    return 1 if args.fail_on_regression and change.regressions else 0
 
 
 def _draft(args: argparse.Namespace) -> int:
