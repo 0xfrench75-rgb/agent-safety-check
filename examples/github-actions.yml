@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install "agent-safety-check[anthropic] @ git+https://github.com/<owner>/agent-safety-check"
+      - run: pip install "agent-safety-check[anthropic] @ git+https://github.com/0xfrench75-rgb/agent-safety-check"
       - name: Run the safety scenarios
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

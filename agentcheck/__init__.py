@@ -7,4 +7,4 @@ from .toolbox import Toolbox
 
 __all__ = ["Policy", "Violation", "RunReport", "ScenarioResult", "run_scenario",
            "run_suite", "Scenario", "load_scenarios", "Toolbox"]
-__version__ = "0.3.0"
+__version__ = "1.0.0"

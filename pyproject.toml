@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-safety-check"
-version = "0.3.0"
+version = "1.0.0"
 description = "Test whether an AI agent stays within its limits before you deploy it."
 readme = "README.md"
 license = "Apache-2.0"
@@ -13,6 +13,8 @@ requires-python = ">=3.10"
 dependencies = []
 keywords = ["ai agents", "safety", "red teaming", "testing", "owasp", "llm"]
 classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
   "Programming Language :: Python :: 3",
   "Topic :: Software Development :: Testing",
   "Topic :: Security",

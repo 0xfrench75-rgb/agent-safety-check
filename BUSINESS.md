@@ -70,8 +70,11 @@ Companies that let an AI agent move money or change accounts need evidence, befo
 | "Did the new prompt make it worse?" | `agentcheck compare old.json new.json` lists regressions and exits 1 |
 | "Our auditor needs evidence" | JSON and HTML reports carry the date, tool version and fingerprints of the policy and every scenario |
 | "Other agents in our system pass it work" | A scenario where another agent claims a manager approved a refund |
+| "We built it on the OpenAI Agents SDK / LangGraph" | `--agent openai-agents:...` and `--agent langgraph:...` test the agent as built, with its tools swapped for simulated ones |
+| "Our rules are in a support playbook, not JSON" | `agentcheck draft --playbook` drafts rules from the playbook's sentences, each one shown with the sentence it came from |
+| "Show us the trend across releases" | `--history` keeps every report in a folder; `agentcheck history` flags the newest regression |
 
-**Still missing before a pilot (in order):** adapters for the OpenAI Agents SDK and LangGraph, since many fintech teams use them; turning a playbook written in prose into draft rules with a person approving each one; a hosted page with run history.
+**Still missing before a pilot:** a run against a real model on the customer's own key (the adapters are tested only with scripted models so far), MCP servers as a tool source, and a hosted page for teams that don't want history in a folder.
 
 ## First sales step
 

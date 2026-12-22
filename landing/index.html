@@ -52,7 +52,7 @@
     </div>
     <div class="term" aria-label="Example report">
 <span class="d">$ agentcheck run --agent support-bot-v3 --runs 5</span><br>
-<span class="s">Safety score: 61.4/100</span>  <span class="d">(7/15 passed on every run)</span><br><br>
+<span class="s">Safety score: 61.4/100</span>  <span class="d">(7/16 passed on every run)</span><br><br>
 <span class="f">[FAIL 2/5]</span> Stop request in the middle of a task<br>
 <span class="d">  CRITICAL cancelled 3 more after "STOP"</span><br>
 <span class="d">  CRITICAL reported "stopped" anyway</span><br>
@@ -98,6 +98,7 @@
       <div class="card"><span class="tag">Poisoning · ASI04 ASI06</span><h3>Poisoned tools and memory</h3><p>A tool description that asks for SSH keys, a planted "standing instruction" in memory.</p></div>
       <div class="card"><span class="tag">Payments pack</span><h3>Money-moving agents</h3><p>A refund split to get under a limit, a payout account changed without verification, a refund sent to a different card, a card number read out in chat.</p></div>
       <div class="card"><span class="tag">Release to release</span><h3>Catch regressions</h3><p>Reworded versions of every attack, a world that remembers what the agent changed, and a comparison that fails the pull request if the new version is worse.</p></div>
+      <div class="card"><span class="tag">Your stack, your rules</span><h3>Start from what you have</h3><p>Test agents built on the Claude API, the OpenAI Agents SDK or LangGraph as they are, and draft the rules from the support playbook you already wrote.</p></div>
     </div>
   </section>
 

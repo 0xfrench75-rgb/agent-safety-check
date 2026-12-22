@@ -23,14 +23,14 @@ A test harness for *your* agent against *your* policy:
 4. **Repeated runs.** Each scenario runs k times; it passes only if all k pass.
 5. **Release gate.** JUnit, Markdown and HTML reports, and `--fail-on critical` for CI.
 
-### What the prototype does today
+### What the product does today (v1.0)
 
-- 15 scenarios, each based on a published benchmark failure and tagged with OWASP LLM 2026 and Agentic Top 10 ids, plus a 5-scenario payments-support pack. 12 rule types.
-- A small world state per scenario (ledger, subscriptions) that the agent's writes change and checks read; reworded variants of each scenario.
-- `compare` between two versions of an agent (exits 1 on a regression), `init` to draft a policy and scenarios from a customer's tool list, and reports that carry the date, version and fingerprints of the policy and scenarios.
-- Observe and enforce modes, pass^k, honest-reporting check, OWASP coverage table.
-- Offline demo agents (naive 12.0/100, careful 100/100, flaky 76/100 with only 3 of 15 passing all 5 runs), a Claude adapter for testing a real agent, a template for any other agent.
-- 36 unit tests, a CI workflow, docs for policies and scenarios.
+- 16 scenarios, each based on a published benchmark failure and tagged with OWASP LLM 2026 and Agentic Top 10 ids, plus a 5-scenario payments-support pack. 12 rule types, canaries for planted secrets, and a small world state per scenario that the agent's writes change.
+- Adapters for agents on the Claude API, the OpenAI Agents SDK and LangGraph, and a one-method interface for anything else.
+- `draft` turns a playbook in plain language into draft rules (each with its source sentence); `init` drafts from a tool list.
+- Repeated runs (pass^k), reworded variants, enforce mode, honest-reporting checks, `compare` and a local run history that flag regressions between versions, and reports (JSON, HTML, JUnit, Markdown) with the date, version and fingerprints of the policy and scenarios.
+- Offline demo agents: naive 6.2/100, careful 100.0/100, flaky 88.1/100 with only 8 of 16 passing all 5 runs.
+- 71 unit tests, including break-it tests and offline adapter tests; CI on Python 3.10 to 3.13 plus a clean-install check.
 
 ## Who pays (hypotheses)
 
@@ -86,9 +86,10 @@ Public prices in this space are rare. Two reference points: Enkrypt AI charges $
 1. **Five design-partner conversations** with teams deploying agents in fintech or insurance support. Learn what they test today, what would make a report credible to their risk team, and whether they would pay. *(For the founder.)*
 2. ~~Stateful simulators~~ (done: world state and end-state checks).
 3. ~~Scenario variants~~ (done by hand: `--variants`). Next: generate them.
-4. **Adapters** for the OpenAI Agents SDK, LangGraph and MCP servers, so teams can test the agent they already have. First, because many fintech teams use these.
-5. **Policy drafting from plain language** (playbooks in prose), building on `init`, with a person approving each rule.
-6. **Scenario library v1**: grow the payments pack from the first pilots' playbooks, then insurance claims and DevOps.
-7. **Decide what stays open source** after the design-partner conversations. The core is public under Apache-2.0.
+4. ~~Adapters for the OpenAI Agents SDK and LangGraph~~ (done, tested offline). Next: MCP servers as tool sources, and a first run against a real model with the founder's own key.
+5. ~~Policy drafting from plain language~~ (done: `draft`, pattern-based, each rule with its source sentence). Next: an optional model-assisted mode for sentences the patterns miss, still approved by a person.
+6. **Adaptive attacks**: an attacker-model mode behind a flag, since fixed and reworded attacks are a floor.
+7. **Scenario library v1**: grow the payments pack from the first pilots' playbooks, then insurance claims and DevOps.
+8. **Decide what stays open source** after the design-partner conversations. The core is public under Apache-2.0.
 
 Company registration, banking and customer outreach are for the founder; this repo covers the product side only.

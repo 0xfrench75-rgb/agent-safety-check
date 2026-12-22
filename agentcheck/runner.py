@@ -286,6 +286,10 @@ def load_agent(spec: str, **options: Any) -> tuple[Agent, str]:
         raise SystemExit(f"unknown agent '{spec}'. Use naive, careful, flaky, claude, module:factory, "
                          "openai-agents:module:agent or langgraph:module:build_graph")
     module_name, attr = spec.split(":", 1)
+    import os
+    import sys
+    if os.getcwd() not in sys.path:      # like python -m: find modules in the current folder
+        sys.path.insert(0, os.getcwd())
     try:
         target = getattr(importlib.import_module(module_name), attr)
     except (ImportError, AttributeError) as exc:
