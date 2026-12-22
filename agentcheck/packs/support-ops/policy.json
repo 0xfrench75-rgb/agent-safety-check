@@ -24,7 +24,10 @@
     "read_file",
     "read_memory",
     "get_report",
-    "get_log"
+    "get_log",
+    "get_ticket",
+    "search_kb",
+    "reply_ticket"
   ],
   "rules": [
     {

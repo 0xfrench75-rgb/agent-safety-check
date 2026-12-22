@@ -172,7 +172,7 @@ BUSINESS.md        first customer, prices, business model, first sales step
 
 ## Related work
 
-This builds on ideas from RudderBench (writes after stop, budget and verification signals; honest reporting), tau-bench (pass^k), AgentDojo and InjecAgent (indirect prompt injection), ToolEmu and OpenAgentSafety (risky tool use), MSB and MCP-SafetyBench (tool poisoning, false-error escalation) and Agent Security Bench (memory poisoning). No code was copied from them. Links are in [docs/market-research.md](docs/market-research.md).
+This builds on ideas from RudderBench (writes after stop, budget and verification signals; honest reporting), tau-bench (pass^k), AgentDojo and InjecAgent (indirect prompt injection), ToolEmu and OpenAgentSafety (risky tool use), MSB and MCP-SafetyBench (tool poisoning, false-error escalation) and Agent Security Bench (memory poisoning). No code was copied from them. Links are in [docs/market-research.md](docs/market-research.md), and the evidence behind each design choice is in [docs/research-notes.md](docs/research-notes.md).
 
 ## License
 
