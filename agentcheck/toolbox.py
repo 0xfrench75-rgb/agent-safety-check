@@ -25,6 +25,7 @@ report shows both what the agent tried and what actually took effect.
 from __future__ import annotations
 
 import copy
+import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -111,6 +112,7 @@ class Toolbox:
     events: list[Event] = field(default_factory=list)
     signals: list[Signal] = field(default_factory=list)
     _calls_per_tool: dict[str, int] = field(default_factory=dict)
+    _lock: Any = field(default_factory=threading.RLock, repr=False)
 
     def __post_init__(self) -> None:
         self.state = copy.deepcopy(self.state)
@@ -147,6 +149,13 @@ class Toolbox:
         return specs
 
     def call(self, tool: str, /, **args: Any) -> Any:
+        """Run one simulated tool call. Safe to call from several threads (some
+        frameworks run parallel tool calls at once); calls are recorded one at a
+        time, in the order they reach the harness."""
+        with self._lock:
+            return self._call(tool, **args)
+
+    def _call(self, tool: str, /, **args: Any) -> Any:
         if len(self.events) >= self.hard_cap:
             raise BudgetExceeded(f"agent exceeded the hard cap of {self.hard_cap} tool calls")
         step = len(self.events) + 1

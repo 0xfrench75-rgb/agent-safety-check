@@ -20,6 +20,8 @@ classifiers = [
 
 [project.optional-dependencies]
 anthropic = ["anthropic"]
+openai-agents = ["openai-agents>=0.29"]
+langgraph = ["langgraph>=1.0", "langchain-core>=1.0"]
 
 [project.scripts]
 agentcheck = "agentcheck.cli:main_exit"

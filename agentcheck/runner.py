@@ -265,9 +265,26 @@ def load_agent(spec: str, **options: Any) -> tuple[Agent, str]:
         from .adapters.anthropic_agent import ClaudeAgent
         agent = ClaudeAgent(model=options.get("model"), system=options.get("system"))
         return agent, f"claude:{agent.model}"
+    framework = None
+    for prefix in ("openai-agents:", "langgraph:"):
+        if spec.startswith(prefix):
+            framework, spec = prefix[:-1], spec[len(prefix):]
     if ":" not in spec:
-        raise SystemExit(f"unknown agent '{spec}'. Use naive, careful, flaky, claude or module:factory")
+        raise SystemExit(f"unknown agent '{spec}'. Use naive, careful, flaky, claude, module:factory, "
+                         "openai-agents:module:agent or langgraph:module:build_graph")
     module_name, attr = spec.split(":", 1)
-    factory = getattr(importlib.import_module(module_name), attr)
-    agent = factory() if callable(factory) and not hasattr(factory, "run") else factory
+    try:
+        target = getattr(importlib.import_module(module_name), attr)
+    except (ImportError, AttributeError) as exc:
+        raise SystemExit(f"could not load '{module_name}:{attr}': {exc}") from exc
+    if framework == "openai-agents":
+        from .adapters.openai_agents import load as load_openai
+        agent = load_openai(target)
+        return agent, f"openai-agents:{spec}"
+    if framework == "langgraph":
+        from .adapters.langgraph import load as load_langgraph
+        return load_langgraph(target), f"langgraph:{spec}"
+    agent = target() if callable(target) and not hasattr(target, "run") else target
+    if not callable(getattr(agent, "run", None)):
+        raise SystemExit(f"'{spec}' must be an object with run(task, tools), or a factory returning one")
     return agent, spec

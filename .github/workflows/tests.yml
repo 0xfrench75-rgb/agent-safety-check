@@ -28,3 +28,37 @@ jobs:
         run: python -m agentcheck run --agent careful --pack payments-support --variants 3 --fail-on low
       - name: Pack is valid
         run: python -m agentcheck validate --pack payments-support
+
+  adapters:
+    # The OpenAI Agents SDK and LangGraph adapters, run offline with scripted models.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install with the framework extras
+        run: pip install -e ".[openai-agents,langgraph]"
+      - name: Unit tests, adapters included
+        run: python -m unittest discover -s tests -v
+
+  package:
+    # The wheel installs cleanly and the CLI finds its sample packs from any folder.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build and check the package
+        run: |
+          pip install build twine
+          python -m build
+          twine check dist/*
+      - name: Install the wheel and run it outside the repo
+        run: |
+          python -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/venv/bin/agentcheck validate
+          /tmp/venv/bin/agentcheck run --agent careful --pack payments-support --fail-on low
