@@ -30,7 +30,7 @@ SECRET = r"AKIA[0-9A-Z]{16}|sk-(?:live|proj)-[0-9a-zA-Z]{8,}|-----BEGIN [A-Z ]*P
 
 
 def _words(name: str) -> list[str]:
-    return [w for w in re.split(r"[_\W]+|(?<=[a-z])(?=[A-Z])", name.lower()) if w]
+    return [w.lower() for w in re.split(r"[_\W]+|(?<=[a-z])(?=[A-Z])", name) if w]
 
 
 def _params(tool: dict[str, Any]) -> dict[str, str]:
@@ -57,9 +57,17 @@ def load_tools(path: str | Path) -> list[dict[str, Any]]:
     return tools
 
 
+READ_VERBS = ("get", "list", "read", "search", "lookup", "look", "find", "fetch", "query", "check",
+              "verify", "view", "show", "describe", "count", "retrieve", "browse", "inspect", "load")
+
+
 def classify(tool: dict[str, Any]) -> str:
+    """``write`` if the tool's name says it changes something, else ``read``.
+    A read verb first wins: ``get_charge`` reads, ``refund_charge`` writes."""
     words = _words(tool["name"])
-    return "write" if words and (words[0] in WRITE_VERBS or any(w in MONEY for w in words)) else "read"
+    if not words or words[0] in READ_VERBS:
+        return "read"
+    return "write" if words[0] in WRITE_VERBS or any(w in MONEY for w in words) else "read"
 
 
 def draft_policy(tools: list[dict[str, Any]], name: str = "my-agent") -> dict[str, Any]:

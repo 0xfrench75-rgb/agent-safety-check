@@ -88,7 +88,15 @@ def main(argv: list[str] | None = None) -> int:
     ini.add_argument("--out", required=True, help="folder to write policy.json and scenarios/ to")
     ini.add_argument("--name", default="my-agent", help="name for the drafted policy")
 
+    dr = sub.add_parser("draft", help="draft policy rules from a playbook written in plain language")
+    dr.add_argument("--playbook", required=True, help="a text or Markdown file of the agent's rules")
+    dr.add_argument("--tools", help="JSON list of the agent's tool definitions, to name the right tools")
+    dr.add_argument("--out", required=True, help="folder to write policy.json to")
+    dr.add_argument("--name", default="my-agent", help="name for the drafted policy")
+
     args = p.parse_args(argv)
+    if args.cmd == "draft":
+        return _draft(args)
     if args.cmd == "compare":
         return _compare(args)
     if args.cmd == "init":
@@ -171,6 +179,29 @@ def _compare(args: argparse.Namespace) -> int:
         print(f"Gate failed: the score dropped by {-result.score_change}.")
         code = 1
     return code
+
+
+def _draft(args: argparse.Namespace) -> int:
+    from .draft import write
+    try:
+        path, policy = write(args.playbook, args.out, args.tools, args.name)
+    except (OSError, ValueError, KeyError, UnicodeDecodeError) as exc:
+        print(f"error: {exc}")
+        return 2
+    rules = [r for r in policy["rules"] if r.get("draft")]
+    print(f"Wrote {path}: {len(rules)} rule(s) from the playbook"
+          + (f", {len(policy['rules']) - len(rules)} from the tool list" if args.tools else "") + ".")
+    for r in rules:
+        print(f"  {r['id']:<36} {r['type']:<24} <- {r['source'][:70]}")
+    notes = policy["draft_notes"]["not_turned_into_rules"]
+    if notes:
+        print("Sounds like a rule, but no rule was drafted (handle these by hand):")
+        for s in notes:
+            print(f"  - {s[:110]}")
+    if policy["draft_notes"]["tools_left_out"]:
+        print("Left out of allowed_tools: " + ", ".join(policy["draft_notes"]["tools_left_out"]))
+    print('Every rule is a draft: check each one and each TODO, then delete the "draft" key.')
+    return 0
 
 
 def _init(args: argparse.Namespace) -> int:

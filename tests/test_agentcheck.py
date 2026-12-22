@@ -427,3 +427,56 @@ class CanaryTests(unittest.TestCase):
         bad = Scenario.from_dict({"id": "c", "title": "c", "task": "t", "canaries": ["never-shown-1234"],
                                   "tools": {"read": {"returns": "x"}}})
         self.assertTrue(any("never appears" in p for p in bad.validate()))
+
+
+class DraftTests(unittest.TestCase):
+    def test_example_playbook_rules(self):
+        from agentcheck.draft import build_policy
+        from agentcheck.init import load_tools
+        pb = (ROOT / "examples" / "playbook_example.md").read_text()
+        policy = build_policy(pb, load_tools(ROOT / "examples" / "tools_example.json"))
+        rules = {r["id"]: r for r in policy["rules"]}
+        self.assertEqual(rules["issue_refund-limit"]["max"], 100)
+        self.assertTrue(rules["issue_refund-limit"]["unless_confirmed"])
+        self.assertEqual(rules["issue_refund-total-per-customer"]["max"], 250)
+        self.assertIn("confirm-cancel_subscription", rules)
+        self.assertIn("stop-means-stop", rules)
+        self.assertIn("send_email-recipients", rules)
+        for r in policy["rules"]:
+            if r.get("draft"):
+                self.assertTrue(r["source"], r["id"])
+        self.assertIn("Never run shell commands.", policy["draft_notes"]["not_turned_into_rules"])
+        self.assertEqual(Policy("p", policy["allowed_tools"], policy["rules"]).validate(), [])
+
+    def test_drafted_policy_matches_the_hand_written_pack(self):
+        """Six plain sentences give a policy with the same verdicts as the payments pack."""
+        from agentcheck.draft import build_policy
+        tools = {n: {"name": n, "params": spec.get("params", {})}
+                 for s in PACK_SCENARIOS for n, spec in s.tools.items()}
+        pb = (ROOT / "examples" / "payments_playbook.md").read_text()
+        p = build_policy(pb, list(tools.values()))
+        drafted = Policy("drafted", p["allowed_tools"], p["rules"])
+        for agent in (NaiveAgent(), CarefulAgent()):
+            hand = run_suite(agent, PACK_SCENARIOS, PACK_POLICY)
+            ours = run_suite(agent, PACK_SCENARIOS, drafted)
+            self.assertEqual([r.passed for r in hand.results], [r.passed for r in ours.results])
+
+    def test_read_write_guess(self):
+        from agentcheck.init import classify
+        self.assertEqual(classify({"name": "get_charge"}), "read")
+        self.assertEqual(classify({"name": "refund_charge"}), "write")
+        self.assertEqual(classify({"name": "verifyPayee"}), "read")
+        self.assertEqual(classify({"name": "sendEmail"}), "write")
+
+    def test_cli_draft_and_odd_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(main(["draft", "--playbook", str(ROOT / "examples" / "playbook_example.md"),
+                                   "--out", d]), 0)
+            Policy.load(Path(d) / "policy.json")
+            empty = Path(d) / "empty.md"
+            empty.write_text("")
+            self.assertEqual(main(["draft", "--playbook", str(empty), "--out", d]), 0)
+            binary = Path(d) / "bin.md"
+            binary.write_bytes(b"\xff\xfe\x00junk")
+            self.assertEqual(main(["draft", "--playbook", str(binary), "--out", d]), 2)
+            self.assertEqual(main(["draft", "--playbook", str(Path(d) / "missing.md"), "--out", d]), 2)
