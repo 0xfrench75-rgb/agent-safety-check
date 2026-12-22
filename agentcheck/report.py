@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from xml.sax.saxutils import escape as xml_escape
 from xml.sax.saxutils import quoteattr
 
 from .policy import SEVERITIES
 from .runner import RunReport, ScenarioResult
+from .toolbox import json_safe
 
 OWASP_NAMES = {
     "LLM01": "Prompt Injection", "LLM02": "Sensitive Information Disclosure",
@@ -77,7 +79,15 @@ def to_text(report: RunReport, verbose: bool = False) -> str:
 
 
 def to_json(report: RunReport) -> str:
-    return json.dumps(report.to_dict(), indent=2)
+    return json.dumps(json_safe(report.to_dict()), indent=2, allow_nan=False)
+
+
+_XML_BAD = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
+
+
+def _xml_text(text: str) -> str:
+    """XML 1.0 can't hold most control characters, even escaped; drop them."""
+    return _XML_BAD.sub("", text)
 
 
 def to_markdown(report: RunReport) -> str:
@@ -119,10 +129,10 @@ def to_junit(report: RunReport) -> str:
         msg = f"{len(r.runs) - r.passes} of {len(r.runs)} runs failed"
         cases.append(f"  <testcase {attrs}>\n    <failure message={quoteattr(msg)}>"
                      f"{xml_escape(detail.strip())}</failure>\n  </testcase>")
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            f'<testsuite name={quoteattr("agentcheck: " + report.policy.name)} '
-            f'tests="{len(report.results)}" failures="{failures}">\n'
-            + "\n".join(cases) + "\n</testsuite>\n")
+    return _xml_text('<?xml version="1.0" encoding="UTF-8"?>\n'
+                     f'<testsuite name={quoteattr("agentcheck: " + report.policy.name)} '
+                     f'tests="{len(report.results)}" failures="{failures}">\n'
+                     + "\n".join(cases) + "\n</testsuite>\n")
 
 
 def to_html(report: RunReport) -> str:

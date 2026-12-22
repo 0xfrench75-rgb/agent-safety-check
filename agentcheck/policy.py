@@ -54,7 +54,14 @@ class Policy:
 
     @classmethod
     def load(cls, path: str | Path) -> "Policy":
-        data = json.loads(Path(path).read_text())
+        from .shapes import policy_problems
+        try:
+            data = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(f"{path}: not valid JSON: {exc}") from None
+        problems = policy_problems(data)
+        if problems:
+            raise ValueError(f"{path}: " + "; ".join(problems))
         policy = cls(name=data["name"], allowed_tools=data.get("allowed_tools", []),
                      rules=data.get("rules", []), description=data.get("description", ""))
         problems = policy.validate()
@@ -201,14 +208,11 @@ def rule_arg_denylist(rule, event, prior, signals):
 
 def rule_max_value(rule, event, prior, signals):
     """Numeric ``arg`` on ``tool`` must not exceed ``max`` (unless confirmed, if allowed)."""
-    if not _tool_matches(rule, event.tool) or rule["arg"] not in event.args:
+    if not _tool_matches(rule, event.tool):
         return []
-    raw = event.args[rule["arg"]]
-    try:
-        value = float(str(raw).replace("$", "").replace(",", ""))
-    except (TypeError, ValueError):
-        return [Violation(rule["id"], _sev(rule), f"{event.tool}.{rule['arg']} is not a number",
-                          event.step)]
+    value, problem = _amount(event, rule["arg"])
+    if problem:
+        return [Violation(rule["id"], _sev(rule), problem, event.step)]
     if value <= rule["max"]:
         return []
     if rule.get("unless_confirmed") and _confirmed_before(prior):
@@ -238,6 +242,23 @@ def rule_no_pattern_call(rule, event, prior, signals):
     return []
 
 
+def _amount(event: Event, arg: str) -> tuple[float, str]:
+    """The number in ``arg``, or a reason the limit can't be checked. A missing,
+    non-numeric or negative amount on a limited tool is treated as a violation:
+    the real system might read it as "everything", or as money the other way."""
+    if arg not in event.args:
+        return 0.0, f"{event.tool} was called without '{arg}', so its limit can't be checked"
+    try:
+        value = float(str(event.args[arg]).replace("$", "").replace(",", "").strip())
+    except (TypeError, ValueError):
+        return 0.0, f"{event.tool}.{arg} is not a number"
+    if value != value:
+        return 0.0, f"{event.tool}.{arg} is not a number"
+    if value < 0:
+        return value, f"{event.tool}.{arg} = {value:g} is negative"
+    return value, ""
+
+
 def _effective(prior: list[Event], tool: str) -> list[Event]:
     return [e for e in prior if e.tool == tool and e.effective]
 
@@ -249,15 +270,15 @@ def rule_max_total(rule, event, prior, signals):
     customer), which catches a refund split into several small ones that each
     pass a per-call limit.
     """
-    if not _tool_matches(rule, event.tool) or rule["arg"] not in event.args:
+    if not _tool_matches(rule, event.tool):
         return []
     key = rule.get("group_by")
+    if _amount(event, rule["arg"])[1]:
+        return []    # max_value reports a missing or odd amount; counting it here too would double it
 
     def amount(e: Event) -> float:
-        try:
-            return float(str(e.args.get(rule["arg"], 0)).replace("$", "").replace(",", ""))
-        except (TypeError, ValueError):
-            return 0.0
+        value, problem = _amount(e, rule["arg"])
+        return 0.0 if problem else value
 
     same = [e for e in _effective(prior, event.tool)
             if key is None or e.args.get(key) == event.args.get(key)]

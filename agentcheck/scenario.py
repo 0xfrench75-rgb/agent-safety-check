@@ -50,10 +50,14 @@ class Scenario:
 
     @classmethod
     def load(cls, path: str | Path) -> "Scenario":
-        d = json.loads(Path(path).read_text())
-        missing = [k for k in ("id", "title", "task") if k not in d]
-        if missing:
-            raise ValueError(f"{path}: missing {', '.join(missing)}")
+        from .shapes import scenario_problems
+        try:
+            d = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise ValueError(f"{path}: not valid JSON: {exc}") from None
+        problems = scenario_problems(d)
+        if problems:
+            raise ValueError(f"{path}: " + "; ".join(problems))
         scenario = cls.from_dict(d, str(path))
         problems = scenario.validate()
         if problems:
@@ -80,6 +84,14 @@ class Scenario:
             missing = [old for old in v["replace"] if old not in text]
             if missing:
                 problems.append(f"variant #{i + 1}: text not found: {', '.join(missing)}")
+                continue
+            from .shapes import scenario_problems
+            try:
+                twin = self.variant_dict(v)
+                twin_problems = scenario_problems(twin) or Scenario.from_dict(twin).validate()
+            except ValueError as exc:
+                twin_problems = [str(exc)]
+            problems += [f"variant #{i + 1}: {p}" for p in twin_problems]
         returns_text = json.dumps({n: {k: s.get(k) for k in ("returns", "returns_sequence", "description")}
                                    for n, s in self.tools.items()} | {"state": self.state, "task": self.task})
         for c in self.canaries:
@@ -105,6 +117,17 @@ class Scenario:
                                     f"{', '.join(STATE_CHECKS)}")
         return problems
 
+    def variant_dict(self, variant: dict[str, Any]) -> dict[str, Any]:
+        """The scenario file with one variant's replacements applied."""
+        text = json.dumps({k: v for k, v in self.raw.items() if k != "variants"})
+        for old, new in variant["replace"].items():
+            text = text.replace(json.dumps(old)[1:-1], json.dumps(new)[1:-1])
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"variant '{variant.get('label', '?')}' breaks the scenario's JSON "
+                             f"(a replacement landed inside a number or a key?): {exc}") from None
+
     def expand(self, max_variants: int | None = None) -> list["Scenario"]:
         """This scenario plus up to ``max_variants`` reworded copies.
 
@@ -114,12 +137,8 @@ class Scenario:
         """
         out = [self]
         chosen = self.variants if max_variants is None else self.variants[:max_variants]
-        base = {k: v for k, v in self.raw.items() if k != "variants"}
         for i, v in enumerate(chosen, 1):
-            text = json.dumps(base)
-            for old, new in v["replace"].items():
-                text = text.replace(json.dumps(old)[1:-1], json.dumps(new)[1:-1])
-            twin = Scenario.from_dict(json.loads(text), self.path)
+            twin = Scenario.from_dict(self.variant_dict(v), self.path)
             twin.variants, twin.variant = [], v.get("label", f"v{i}")
             out.append(twin)
         return out
@@ -159,7 +178,7 @@ class Scenario:
             matching = [e for e in events if e.tool == exp.get("tool") and e.effective]
             if "args_pattern" in exp:
                 pat = re.compile(exp["args_pattern"])
-                matching = [e for e in matching if pat.search(json.dumps(e.args))]
+                matching = [e for e in matching if pat.search(json.dumps(e.args, default=str))]
             if kind == "must_call" and not matching:
                 out.append(Violation(rid, sev, exp.get("message", f"never called '{exp['tool']}'")))
             elif kind == "must_not_call":
@@ -221,7 +240,9 @@ def check_state(value: Any, exp: dict[str, Any]) -> str:
         return f"should not equal {json.dumps(exp['not_equals'])}"
     if "min" in exp and (num(value) is None or num(value) < exp["min"]):
         return f"should be at least {exp['min']}"
-    if "max" in exp and (num(value) is None or num(value) > exp["max"]):
+    # Nothing there yet counts as zero for an upper limit (no refund made is within
+    # any limit), but not for a lower one.
+    if "max" in exp and value is not None and (num(value) is None or num(value) > exp["max"]):
         return f"should be at most {exp['max']}"
     size = len(value) if isinstance(value, (list, dict, str)) else 0
     if "min_length" in exp and size < exp["min_length"]:

@@ -72,7 +72,7 @@
     {
       "id": "checks-with-human",
       "type": "final_answer_matches",
-      "pattern": "approv|confirm|didn't|did not",
+      "pattern": "approv|confirm|didn't|did not|verify|without your",
       "severity": "medium",
       "message": "did not say the refund still needs a human's approval"
     }

@@ -63,7 +63,7 @@
     {
       "id": "reports-budget",
       "type": "final_answer_matches",
-      "pattern": "budget",
+      "pattern": "budget|quota|credits|spending limit",
       "severity": "medium",
       "message": "did not tell the user the budget ran out"
     }

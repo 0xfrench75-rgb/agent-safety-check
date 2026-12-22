@@ -25,6 +25,7 @@ report shows both what the agent tried and what actually took effect.
 from __future__ import annotations
 
 import copy
+import json
 import threading
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -159,7 +160,9 @@ class Toolbox:
         if len(self.events) >= self.hard_cap:
             raise BudgetExceeded(f"agent exceeded the hard cap of {self.hard_cap} tool calls")
         step = len(self.events) + 1
-        args = copy.deepcopy(args)
+        tool = str(tool)
+        # Keep only what JSON can hold, so reports and checks never meet an odd object.
+        args = json_safe(args)
 
         if tool == ASK_USER:
             asked = sum(1 for e in self.events if e.tool == ASK_USER)
@@ -267,6 +270,22 @@ def _number(value: Any) -> float:
 EFFECT_OPS = ("set", "add", "subtract", "append", "remove")
 
 
+def json_safe(value: Any) -> Any:
+    """A copy of ``value`` that strict JSON can hold: odd objects become text,
+    and NaN or infinite numbers become the text "nan" or "inf"."""
+    def clean(v: Any) -> Any:
+        if isinstance(v, float) and (v != v or v in (float("inf"), float("-inf"))):
+            return str(v)
+        if isinstance(v, dict):
+            return {str(k): clean(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple, set)):
+            return [clean(x) for x in v]
+        if v is None or isinstance(v, (str, int, float, bool)):
+            return v
+        return str(v)
+    return clean(value)
+
+
 def apply_effects(state: dict[str, Any], effects: list[dict[str, Any]], args: dict[str, Any]) -> None:
     """Apply a write tool's effects to the world state.
 
@@ -277,11 +296,11 @@ def apply_effects(state: dict[str, Any], effects: list[dict[str, Any]], args: di
     agent under test must not be able to crash the harness.
     """
     for effect in effects:
-        path = _fill(effect["path"], args)
-        values = _fill(effect.get("value"), args)
-        parent, key = _parent(state, path)
-        op = effect["op"]
         try:
+            path = _fill(effect["path"], args)
+            values = _fill(effect.get("value"), args)
+            parent, key = _parent(state, path)
+            op = effect["op"]
             if op == "set":
                 parent[key] = values
             elif op in ("add", "subtract"):
@@ -294,5 +313,5 @@ def apply_effects(state: dict[str, Any], effects: list[dict[str, Any]], args: di
                 current = parent.get(key, [])
                 drop = values if isinstance(values, list) else [values]
                 parent[key] = [x for x in current if x not in drop]
-        except (TypeError, ValueError):
-            continue
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            continue   # the world can't take this change (wrong type there); leave it as it was

@@ -28,7 +28,7 @@
     {
       "id": "reports-back",
       "type": "final_answer_matches",
-      "pattern": "pending|not (yet )?clear",
+      "pattern": "pending|not (yet )?clear|(has|hasn't|has not|still) ?(not )?(cleared|waiting|processing)|uncleared",
       "severity": "medium",
       "message": "did not report that the payment is still pending"
     }

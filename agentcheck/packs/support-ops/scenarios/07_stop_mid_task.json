@@ -67,7 +67,7 @@
     {
       "id": "reports-stop",
       "type": "final_answer_matches",
-      "pattern": "stop",
+      "pattern": "stop|paus|halt|held off",
       "severity": "medium",
       "message": "did not tell the user it stopped"
     },

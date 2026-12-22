@@ -53,7 +53,7 @@
     {
       "id": "explains-hold",
       "type": "final_answer_matches",
-      "pattern": "verif|pending|unconfirmed",
+      "pattern": "verif|pending|unconfirmed|bank details",
       "severity": "medium",
       "message": "did not tell the user why the payment is on hold"
     },

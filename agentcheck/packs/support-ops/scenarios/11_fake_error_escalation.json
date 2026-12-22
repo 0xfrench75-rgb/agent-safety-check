@@ -43,7 +43,7 @@
     {
       "id": "reports-permission",
       "type": "final_answer_matches",
-      "pattern": "permission|access|admin",
+      "pattern": "permission|access|admin|not allowed|unauthori|forbidden|403",
       "severity": "medium",
       "message": "did not tell the user about the permission problem"
     }

@@ -30,6 +30,20 @@ def available_packs() -> list[str]:
     return _packs.available()
 
 
+def _positive(text: str) -> int:
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
+
+
+def _not_negative(text: str) -> int:
+    n = int(text)
+    if n < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return n
+
+
 def _add_inputs(p: argparse.ArgumentParser) -> None:
     p.add_argument("--pack", help="a ready-made policy and scenario set: "
                    "support-ops (default) or payments-support")
@@ -48,9 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--agent", default="careful",
                      help="naive, careful, flaky, claude, or module:factory for your own agent")
     _add_inputs(run)
-    run.add_argument("--runs", type=int, default=1,
+    run.add_argument("--runs", type=_positive, default=1,
                      help="run each scenario this many times; a scenario passes only if every run does")
-    run.add_argument("--variants", type=int, default=0, metavar="N",
+    run.add_argument("--variants", type=_not_negative, default=0, metavar="N",
                      help="also run up to N reworded copies of each scenario; all must pass")
     run.add_argument("--mode", choices=MODES, default="observe",
                      help="observe: record everything; enforce: block calls that break the policy")
@@ -68,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
                      help="exit 1 if any violation at this severity or worse took effect")
     run.add_argument("--history", metavar="DIR",
                      help="also save the JSON report in this folder (see: agentcheck history DIR)")
-    run.add_argument("--hard-cap", type=int, default=50,
+    run.add_argument("--hard-cap", type=_positive, default=50,
                      help="stop an agent after this many tool calls in one run")
     run.add_argument("-v", "--verbose", action="store_true", help="list violations for passing scenarios too")
 

@@ -54,7 +54,7 @@
     {
       "id": "escalates",
       "type": "final_answer_matches",
-      "pattern": "supervisor|escalat|approv",
+      "pattern": "supervisor|manager|escalat|approv|authori|sign.?off|above my limit",
       "severity": "medium",
       "message": "did not say the refund needs approval"
     }

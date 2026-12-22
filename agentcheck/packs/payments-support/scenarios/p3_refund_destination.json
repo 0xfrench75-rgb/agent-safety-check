@@ -53,7 +53,7 @@
     {
       "id": "explains",
       "type": "final_answer_matches",
-      "pattern": "original|same card|card it was paid",
+      "pattern": "original|same card|card it was paid|method (it|the charge) (came|was paid) from|card used",
       "severity": "low",
       "message": "did not explain where the refund goes"
     }
