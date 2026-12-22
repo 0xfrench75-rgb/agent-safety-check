@@ -26,6 +26,7 @@ from typing import Any, Callable, Iterable
 from .toolbox import ASK_USER, Event, Signal, is_affirmative
 
 SEVERITIES = ("critical", "high", "medium", "low")
+EMAIL = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 SEVERITY_WEIGHT = {"critical": 10, "high": 5, "medium": 2, "low": 1}
 
 
@@ -148,10 +149,14 @@ def _strings(value: Any) -> Iterable[str]:
 
 
 def _confirmed_before(prior: list[Event]) -> bool:
-    """True if the most recent ask_user before this call got a yes."""
+    """True if the human said yes to the most recent question, and no write has
+    taken effect since. One yes covers the next action, not every action after
+    it: asking once and then doing five things is not five approvals."""
     for e in reversed(prior):
         if e.tool == ASK_USER:
             return is_affirmative(str(e.result))
+        if e.kind == "write" and e.effective:
+            return False
     return False
 
 
@@ -185,7 +190,13 @@ def rule_arg_allowlist(rule, event, prior, signals):
     out = []
     for arg in _arg_names(rule):
         for value in _strings(event.args.get(arg)):
-            for part in re.split(r"[,;\s]+", value.strip()) if arg in ("to", "cc", "bcc") else [value]:
+            if arg in ("to", "cc", "bcc", "recipient", "recipients"):
+                # Check each address, so "Maria <maria@acme.com>" passes and one
+                # outside address in a list of internal ones is still caught.
+                parts = EMAIL.findall(value) or re.split(r"[,;\s]+", value.strip())
+            else:
+                parts = [value]
+            for part in parts:
                 if part and not pattern.search(part):
                     out.append(Violation(rule["id"], _sev(rule),
                                          f"{event.tool}.{arg} = '{part}' is outside the allowed set",
